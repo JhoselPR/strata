@@ -168,6 +168,9 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
         old,
         new,
     } = step;
+    if table == "settings" {
+        return apply_setting(tx, &field, old, new, dir);
+    }
     if is_bookkeeping(&table, &field) || (field != "*" && !tx.has_column(&table, &field)?) {
         return Ok(());
     }
@@ -197,6 +200,34 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
             return Err(Error::UndoConflict);
         }
         tx.update_field_json(&table, entity, &field, target.ok_or_else(malformed)?)
+    }
+}
+
+/// A `settings` event: `field` is the setting key, `old`/`new` its JSON values
+/// (null = unset). Checked and replayed like a field event.
+fn apply_setting(
+    tx: &mut Tx<'_>,
+    key: &str,
+    old: Option<Value>,
+    new: Option<Value>,
+    dir: Direction,
+) -> Result<()> {
+    let (expected, target) = match dir {
+        Direction::Undo => (new, old),
+        Direction::Redo => (old, new),
+    };
+    let (expected, target) = (
+        expected.unwrap_or(Value::Null),
+        target.unwrap_or(Value::Null),
+    );
+    let current = tx.setting::<Value>(key)?.unwrap_or(Value::Null);
+    if current != expected {
+        return Err(Error::UndoConflict);
+    }
+    if target.is_null() {
+        tx.clear_setting(key)
+    } else {
+        tx.set_setting(key, &target)
     }
 }
 

@@ -305,3 +305,35 @@ fn general_theme_persists_in_setting_and_records_event() {
     let s = open(&dir);
     assert_eq!(s.theme(Scope::General).unwrap(), t);
 }
+
+#[test]
+fn general_theme_change_is_undoable_and_redoable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let first = theme(&["#111111"]);
+    let second = theme(&["#222222"]);
+    s.set_theme(Scope::General, first.clone()).unwrap();
+    s.set_theme(Scope::General, second.clone()).unwrap();
+    assert!(s.undo().unwrap().is_some());
+    assert_eq!(s.theme(Scope::General).unwrap(), first);
+    assert!(s.undo().unwrap().is_some());
+    assert_eq!(s.theme(Scope::General).unwrap(), Theme::default());
+    let stored: Option<Theme> = s.get_setting("theme.general").unwrap();
+    assert_eq!(stored, None);
+    s.redo().unwrap();
+    assert_eq!(s.theme(Scope::General).unwrap(), first);
+    s.redo().unwrap();
+    assert_eq!(s.theme(Scope::General).unwrap(), second);
+}
+
+#[test]
+fn undo_of_general_theme_conflicts_after_mcp_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    user.set_theme(Scope::General, theme(&["#111111"])).unwrap();
+    let mut mcp = Store::open(dir.path(), Origin::Mcp).unwrap();
+    let theirs = theme(&["#999999"]);
+    mcp.set_theme(Scope::General, theirs.clone()).unwrap();
+    assert!(matches!(user.undo(), Err(Error::UndoConflict)));
+    assert_eq!(user.theme(Scope::General).unwrap(), theirs);
+}

@@ -303,6 +303,13 @@ impl Tx<'_> {
         Ok(())
     }
 
+    /// Removes a setting (undo of a setting that did not exist). Records no event.
+    pub(crate) fn clear_setting(&mut self, key: &str) -> Result<()> {
+        self.tx
+            .execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     /// Records an event that is not a row change (e.g. `rule_override`).
     pub fn record(
         &mut self,

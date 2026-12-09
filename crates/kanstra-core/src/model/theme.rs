@@ -2,7 +2,7 @@
 //! a project's in `projects.theme`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::model::{ensure_writable, validate_color};
 use crate::{Error, Id, Project, Result, Scope, Store};
@@ -77,7 +77,7 @@ impl Store {
     }
 
     /// Sets the scope's theme. A project's change is an undoable update; General's
-    /// is a setting plus a history event (cosmetic, not undoable).
+    /// is a setting plus a `settings` history event that undo/redo replay.
     pub fn set_theme(&mut self, scope: Scope, theme: Theme) -> Result<()> {
         self.validate_theme(&theme)?;
         self.write("Cambiar tema", |tx| {
@@ -85,13 +85,16 @@ impl Store {
             match scope {
                 Scope::Project(id) => tx.update::<Project>(id, "theme", json!(theme)),
                 Scope::General => {
-                    let old: Option<Theme> = tx.setting(GENERAL_KEY)?;
-                    if old.as_ref() == Some(&theme) {
+                    // As stored (f32 text round-trips to a different f64), so
+                    // the event matches what a later read sees.
+                    let new: Value = serde_json::from_str(&serde_json::to_string(&theme)?)?;
+                    let old: Option<Value> = tx.setting(GENERAL_KEY)?;
+                    if old.as_ref() == Some(&new) {
                         return Ok(());
                     }
-                    tx.set_setting(GENERAL_KEY, &theme)?;
+                    tx.set_setting(GENERAL_KEY, &new)?;
                     let marker: Id = GENERAL_MARKER.parse().expect("valid uuid");
-                    tx.record("settings", marker, GENERAL_KEY, json!(old), json!(theme))
+                    tx.record("settings", marker, GENERAL_KEY, json!(old), new)
                 }
             }
         })
