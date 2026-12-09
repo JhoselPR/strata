@@ -252,14 +252,23 @@ impl Store {
                     continue;
                 }
                 let tmp = dir.join(format!(".{}.tmp", Id::new()));
+                // Durable before the import's write commits rows that point at it.
                 let written = File::create(&tmp)
-                    .and_then(|mut out| io::copy(&mut entry, &mut out).and_then(|_| out.flush()))
+                    .and_then(|mut out| {
+                        io::copy(&mut entry, &mut out)?;
+                        out.flush()?;
+                        out.sync_all()
+                    })
                     .and_then(|()| fs::rename(&tmp, &target));
                 if let Err(e) = written {
                     let _ = fs::remove_file(&tmp);
                     return Err(e.into());
                 }
                 copied.push(target);
+            }
+            if !copied.is_empty() {
+                // The renames too: sync the directory entries.
+                File::open(&dir)?.sync_all()?;
             }
             Ok(())
         })();
