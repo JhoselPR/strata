@@ -16,6 +16,20 @@ use serde_json::Value;
 use crate::write::GroupKind;
 use crate::{Error, Id, Origin, Result, Store, Tx};
 
+/// The user's newest not-undone action (partial index `undo_groups_undo_target`).
+const UNDO_TARGET: &str = "SELECT group_id, label FROM undo_groups
+     WHERE origin = 'user' AND kind = 'action' AND undone = 0
+     ORDER BY seq DESC LIMIT 1";
+
+/// The group undone most recently, while still redoable. CROSS JOIN fixes the
+/// loop order: the few redoable groups (partial index `undo_groups_redoable`)
+/// drive, their undos are found by `undo_groups_undo_of`; never a scan of all
+/// groups by `seq`.
+const REDO_TARGET: &str = "SELECT o.group_id, o.label
+     FROM undo_groups o CROSS JOIN undo_groups u ON u.undo_of = o.group_id
+     WHERE o.redoable = 1 AND o.undone = 1 AND u.kind = 'undo'
+     ORDER BY u.seq DESC LIMIT 1";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Undo,
@@ -58,13 +72,7 @@ impl Store {
         self.write_as(GroupKind::Undo, "Deshacer", |tx| {
             let target: Option<(Id, String)> = tx
                 .conn()
-                .query_row(
-                    "SELECT group_id, label FROM undo_groups
-                     WHERE origin = 'user' AND kind = 'action' AND undone = 0
-                     ORDER BY seq DESC LIMIT 1",
-                    [],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
+                .query_row(UNDO_TARGET, [], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
             let Some((group, label)) = target else {
                 return Ok(None);
@@ -91,14 +99,7 @@ impl Store {
         self.write_as(GroupKind::Redo, "Rehacer", |tx| {
             let target: Option<(Id, String)> = tx
                 .conn()
-                .query_row(
-                    "SELECT o.group_id, o.label
-                     FROM undo_groups u JOIN undo_groups o ON o.group_id = u.undo_of
-                     WHERE u.kind = 'undo' AND o.undone = 1 AND o.redoable = 1
-                     ORDER BY u.seq DESC LIMIT 1",
-                    [],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
+                .query_row(REDO_TARGET, [], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
             let Some((group, label)) = target else {
                 return Ok(None);
@@ -299,6 +300,32 @@ mod tests {
     use super::*;
     use crate::NewTask;
     use serde_json::json;
+
+    fn plan(store: &Store, sql: &str) -> String {
+        let mut stmt = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(3)).unwrap();
+        rows.map(|r| r.unwrap()).collect::<Vec<_>>().join(" | ")
+    }
+
+    /// The undo/redo lookups and the redo reset run on every write: none of them
+    /// may scan the whole (ever-growing) `undo_groups` table, only the small
+    /// partial indexes.
+    #[test]
+    fn undo_bookkeeping_queries_use_partial_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), Origin::User).unwrap();
+        let undo = plan(&store, UNDO_TARGET);
+        assert!(undo.contains("undo_groups_undo_target"), "{undo}");
+        let redo = plan(&store, REDO_TARGET);
+        assert!(redo.contains("undo_groups_redoable"), "{redo}");
+        assert!(redo.contains("undo_groups_undo_of"), "{redo}");
+        assert!(!redo.contains("SCAN u"), "{redo}");
+        let clear = plan(&store, crate::write::CLEAR_REDO);
+        assert!(clear.contains("undo_groups_redoable"), "{clear}");
+    }
 
     /// Only key constraints (another origin's row in the way, or referencing ours)
     /// are conflicts; any other failure is a real error and surfaces as such.

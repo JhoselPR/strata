@@ -16,6 +16,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_redo.sql"),
     include_str!("../migrations/0007_search.sql"),
     include_str!("../migrations/0008_notes.sql"),
+    include_str!("../migrations/0009_indexes.sql"),
 ];
 
 /// Who is performing operations on the store.

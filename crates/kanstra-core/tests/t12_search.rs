@@ -197,7 +197,11 @@ fn existing_database_is_backfilled_on_reopen() {
     // simulate a database created before the search migration
     rusqlite::Connection::open(dir.path().join("kanstra.db"))
         .unwrap()
-        .execute_batch("DROP TABLE search_index; DROP TABLE notes; PRAGMA user_version = 6;")
+        .execute_batch(
+            "DROP TABLE search_index; DROP TABLE notes;
+             DROP INDEX undo_groups_undo_target; DROP INDEX undo_groups_redoable;
+             PRAGMA user_version = 6;",
+        )
         .unwrap();
     let s = open(&dir);
     assert_eq!(s.search("antigua", 10).unwrap().len(), 1);

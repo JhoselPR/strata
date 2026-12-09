@@ -217,6 +217,9 @@ fn not_found(table: &'static str, id: Id) -> Error {
     }
 }
 
+/// Ends every pending redo (partial index `undo_groups_redoable`).
+pub(crate) const CLEAR_REDO: &str = "UPDATE undo_groups SET redoable = 0 WHERE redoable = 1";
+
 /// What a write's undo group is: a normal action, or an undo/redo of another group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GroupKind {
@@ -521,8 +524,7 @@ impl Store {
                 .execute("DELETE FROM undo_groups WHERE group_id = ?1", [group_id])?;
         }
         if tx.events > 0 && kind == GroupKind::Action && origin == Origin::User {
-            tx.tx
-                .execute("UPDATE undo_groups SET redoable = 0 WHERE redoable = 1", [])?;
+            tx.tx.execute(CLEAR_REDO, [])?;
         }
         tx.tx.commit()?;
         Ok(out)
