@@ -354,3 +354,28 @@ fn unrelated_partial_dirs_survive() {
     assert!(dest.path().join(".photos.partial").is_dir());
     assert!(dest.path().join(".kanstra-2030-13-45.partial").is_dir());
 }
+
+#[test]
+fn restore_refuses_while_a_store_is_open() {
+    let data = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let mut store = open(data.path());
+    add_collection(&mut store, "Antes");
+    let b = backup_of(&mut store, dest.path(), d(2030, 1, 5));
+    add_collection(&mut store, "Despues");
+    // Any open store blocks the restore, in this process or another one.
+    let mcp = Store::open(data.path(), Origin::Mcp).unwrap();
+    drop(store);
+    let before = read_all(data.path());
+
+    assert!(matches!(
+        Store::restore_backup(&b, data.path()),
+        Err(Error::InUse)
+    ));
+    assert_eq!(read_all(data.path()), before, "nothing touched");
+    assert_eq!(names(&mcp), vec!["Antes".to_string(), "Despues".to_string()]);
+
+    drop(mcp);
+    Store::restore_backup(&b, data.path()).unwrap();
+    assert_eq!(names(&open(data.path())), vec!["Antes".to_string()]);
+}

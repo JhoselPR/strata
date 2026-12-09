@@ -1,3 +1,4 @@
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -41,15 +42,36 @@ impl Origin {
     }
 }
 
+/// File in the data dir that every open `Store` holds a shared lock on, and that
+/// `restore_backup` locks exclusively, so a restore never runs under an open store.
+pub(crate) const LOCK_FILE: &str = "kanstra.lock";
+
+/// Opens (creating it if needed) the data dir's lock file.
+pub(crate) fn lock_file(data_dir: &Path) -> Result<File> {
+    Ok(OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(data_dir.join(LOCK_FILE))?)
+}
+
 pub struct Store {
     pub(crate) conn: Connection,
     data_dir: PathBuf,
     pub(crate) origin: Origin,
+    /// Holds the shared lock on `kanstra.lock` for the store's lifetime (released
+    /// when the file is closed, i.e. when the store is dropped).
+    _lock: File,
 }
 
 impl Store {
+    /// Opens (creating and migrating if needed) the store in `data_dir`. Waits
+    /// while a restore of that dir is running.
     pub fn open(data_dir: &Path, origin: Origin) -> Result<Store> {
         std::fs::create_dir_all(data_dir.join("attachments"))?;
+        let lock = lock_file(data_dir)?;
+        lock.lock_shared()?;
         let conn = Connection::open(data_dir.join("kanstra.db"))?;
         conn.busy_timeout(std::time::Duration::from_millis(5000))?;
         enable_wal(&conn)?;
@@ -59,6 +81,7 @@ impl Store {
             conn,
             data_dir: data_dir.to_path_buf(),
             origin,
+            _lock: lock,
         };
         store.migrate()?;
         crate::model::phase::seed_general(&mut store.conn)?;

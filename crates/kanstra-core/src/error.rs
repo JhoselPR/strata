@@ -32,6 +32,9 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+    /// A restore was refused because a `Store` (of any process) has the data open.
+    #[error("data is in use by an open store")]
+    InUse,
     #[error("zip error: {0}")]
     Zip(String),
 }

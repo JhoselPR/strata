@@ -2,14 +2,14 @@
 //! Restoring never destroys current data: it is moved to `pre-restore-*`.
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, TryLockError};
 use std::path::{Path, PathBuf};
 
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 
-use crate::db::MIGRATIONS;
+use crate::db::{lock_file, MIGRATIONS};
 use crate::{Error, Result, Store};
 
 const BACKUP_DIR_KEY: &str = "backup_dir";
@@ -120,11 +120,19 @@ impl Store {
         Ok(())
     }
 
-    /// Replaces the data in `data_dir` with `backup_dir`. Call with the store closed.
+    /// Replaces the data in `data_dir` with `backup_dir`. Fails with `InUse`,
+    /// touching nothing, while any `Store` (of any process) has `data_dir` open.
     /// The current data is moved to `data_dir/pre-restore-{timestamp}/`.
     pub fn restore_backup(backup_dir: &Path, data_dir: &Path) -> Result<()> {
         let source = validate_backup(backup_dir)?;
         fs::create_dir_all(data_dir)?;
+        // Held until the restore returns; `Store::open` waits on it meanwhile.
+        let lock = lock_file(data_dir)?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(Error::InUse),
+            Err(TryLockError::Error(e)) => return Err(e.into()),
+        }
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f").to_string();
         let mut aside = data_dir.join(format!("pre-restore-{stamp}"));
         let mut n = 1;
