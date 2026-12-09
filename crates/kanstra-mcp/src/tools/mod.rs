@@ -1,6 +1,7 @@
 //! Tool registry.
 
 pub mod args;
+pub mod details;
 pub mod errors;
 pub mod read;
 pub mod tasks;
@@ -60,5 +61,6 @@ pub fn all_tools() -> Vec<Tool> {
     let mut all: Vec<Tool> = Vec::new();
     all.extend(read::tools());
     all.extend(tasks::tools());
+    all.extend(details::tools());
     all
 }
