@@ -16,7 +16,7 @@ mod ts;
 mod undo;
 mod write;
 
-pub use backup::prune_backups;
+pub use backup::{fail_restore_at_step_for_tests, prune_backups};
 pub use db::{Origin, Store};
 pub use error::{Error, Result};
 pub use history::Event;

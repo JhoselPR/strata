@@ -59,7 +59,11 @@ fn remove_stale_partials(dest: &Path) -> Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') && name.ends_with(".partial") && entry.file_type()?.is_dir() {
+        let is_ours = name
+            .strip_prefix('.')
+            .and_then(|n| n.strip_suffix(".partial"))
+            .is_some_and(|n| parse_backup_name(n).is_some());
+        if is_ours && entry.file_type()?.is_dir() {
             fs::remove_dir_all(entry.path())?;
         }
     }
@@ -119,7 +123,7 @@ impl Store {
     /// Replaces the data in `data_dir` with `backup_dir`. Call with the store closed.
     /// The current data is moved to `data_dir/pre-restore-{timestamp}/`.
     pub fn restore_backup(backup_dir: &Path, data_dir: &Path) -> Result<()> {
-        validate_backup(backup_dir)?;
+        let source = validate_backup(backup_dir)?;
         fs::create_dir_all(data_dir)?;
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%3f").to_string();
         let mut aside = data_dir.join(format!("pre-restore-{stamp}"));
@@ -131,24 +135,35 @@ impl Store {
         fs::create_dir(&aside)?;
 
         let mut moved: Vec<&str> = vec![];
+        let mut created: Vec<&str> = vec![];
         let result = (|| -> Result<()> {
             for name in DB_FILES.iter().copied().chain(["attachments"]) {
                 let from = data_dir.join(name);
                 if from.exists() {
+                    step()?;
                     fs::rename(&from, aside.join(name))?;
                     moved.push(name);
                 }
             }
-            fs::copy(backup_dir.join("kanstra.db"), data_dir.join("kanstra.db"))?;
+            step()?;
+            created.push("kanstra.db");
+            let target = data_dir.join("kanstra.db");
+            let target = target
+                .to_str()
+                .ok_or_else(|| Error::Validation("data path is not valid UTF-8".into()))?;
+            // VACUUM INTO from the validated connection includes any WAL content.
+            source.execute("VACUUM INTO ?1", [target])?;
             let att = backup_dir.join("attachments");
             if att.is_dir() {
+                step()?;
+                created.push("attachments");
                 copy_dir(&att, &data_dir.join("attachments"))?;
             }
             Ok(())
         })();
         if let Err(e) = result {
-            // Put the previous data back exactly as it was.
-            for name in DB_FILES.iter().copied().chain(["attachments"]) {
+            // Remove only what this restore created, then put back what it moved.
+            for name in created {
                 let p = data_dir.join(name);
                 if p.is_dir() {
                     let _ = fs::remove_dir_all(&p);
@@ -167,7 +182,7 @@ impl Store {
 }
 
 /// The backup must open, pass `integrity_check` and not be newer than this build.
-fn validate_backup(backup_dir: &Path) -> Result<()> {
+fn validate_backup(backup_dir: &Path) -> Result<Connection> {
     let db = backup_dir.join("kanstra.db");
     if !db.is_file() {
         return Err(Error::Validation(format!(
@@ -184,7 +199,7 @@ fn validate_backup(backup_dir: &Path) -> Result<()> {
     if version as usize > MIGRATIONS.len() {
         return Err(Error::UnsupportedFormat(version));
     }
-    Ok(())
+    Ok(conn)
 }
 
 /// Deletes old backups in `dest` and returns what it deleted. Keeps the 30 most
@@ -229,4 +244,29 @@ pub fn prune_backups(dest: &Path, today: NaiveDate) -> Result<Vec<PathBuf>> {
         }
     }
     Ok(removed)
+}
+
+thread_local! {
+    static FAIL_AT_STEP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Test seam: makes the n-th (0-based) filesystem step of the next restore on
+/// this thread fail with an I/O error.
+#[doc(hidden)]
+pub fn fail_restore_at_step_for_tests(step: Option<usize>) {
+    FAIL_AT_STEP.with(|c| c.set(step));
+}
+
+fn step() -> Result<()> {
+    FAIL_AT_STEP.with(|c| match c.get() {
+        Some(0) => {
+            c.set(None);
+            Err(Error::Io(std::io::Error::other("injected restore failure")))
+        }
+        Some(n) => {
+            c.set(Some(n - 1));
+            Ok(())
+        }
+        None => Ok(()),
+    })
 }

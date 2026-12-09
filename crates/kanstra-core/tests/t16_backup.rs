@@ -277,3 +277,80 @@ fn backup_dir_setting_roundtrips() {
     store.set_backup_dir(None).unwrap();
     assert_eq!(store.backup_dir().unwrap(), None);
 }
+
+fn read_all(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = vec![];
+    fn walk(base: &Path, p: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        for e in fs::read_dir(p).unwrap() {
+            let e = e.unwrap().path();
+            if e.is_dir() {
+                walk(base, &e, out);
+            } else {
+                let rel = e.strip_prefix(base).unwrap().to_string_lossy().to_string();
+                out.push((rel, fs::read(&e).unwrap()));
+            }
+        }
+    }
+    walk(dir, dir, &mut out);
+    out.sort();
+    out
+}
+
+#[test]
+fn failed_restore_never_loses_original_bytes() {
+    for step in 0..6 {
+        let data = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let mut store = open(data.path());
+        add_collection(&mut store, "Actual");
+        fs::write(data.path().join("attachments/keep.txt"), "keep").unwrap();
+        let b = backup_of(&mut store, dest.path(), d(2030, 1, 5));
+        fs::write(b.join("attachments/from_backup.txt"), "b").unwrap();
+        drop(store);
+        let before = read_all(data.path());
+
+        kanstra_core::fail_restore_at_step_for_tests(Some(step));
+        let r = Store::restore_backup(&b, data.path());
+        kanstra_core::fail_restore_at_step_for_tests(None);
+        if r.is_ok() {
+            continue;
+        }
+        assert_eq!(read_all(data.path()), before, "step {step}");
+    }
+}
+
+#[test]
+fn restore_includes_wal_content() {
+    let data = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    // Source dir with committed data living only in the WAL.
+    let mut store = open(src.path());
+    add_collection(&mut store, "EnWal");
+    let leak = std::mem::ManuallyDrop::new(store);
+    let wal = src.path().join("kanstra.db-wal");
+    assert!(fs::metadata(&wal).unwrap().len() > 0);
+    let snap = tempfile::tempdir().unwrap();
+    fs::copy(
+        src.path().join("kanstra.db"),
+        snap.path().join("kanstra.db"),
+    )
+    .unwrap();
+    fs::copy(&wal, snap.path().join("kanstra.db-wal")).unwrap();
+    drop(std::mem::ManuallyDrop::into_inner(leak));
+
+    drop(open(data.path()));
+    Store::restore_backup(snap.path(), data.path()).unwrap();
+    assert!(names(&open(data.path())).contains(&"EnWal".to_string()));
+}
+
+#[test]
+fn unrelated_partial_dirs_survive() {
+    let data = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    fs::create_dir(dest.path().join(".photos.partial")).unwrap();
+    fs::create_dir(dest.path().join(".kanstra-2030-13-45.partial")).unwrap();
+    let mut store = open(data.path());
+    store.run_backup_if_due(dest.path(), d(2030, 1, 5)).unwrap();
+    assert!(dest.path().join(".photos.partial").is_dir());
+    assert!(dest.path().join(".kanstra-2030-13-45.partial").is_dir());
+}
