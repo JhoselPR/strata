@@ -1,7 +1,7 @@
 //! Tools that create and edit notes. There is no tool to delete notes.
 
 use super::args::*;
-use super::errors::from_core_in;
+use super::errors::{created_but_failed, from_core_in};
 use super::view::*;
 use super::{Ctx, Tool, ToolError};
 use kanstra_core::{Id, NotePatch};
@@ -25,9 +25,11 @@ fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ToolError> {
 /// Error text when the note was created but writing its body failed: it names
 /// the note so the agent does not retry into a duplicate.
 pub fn body_failure_message(note_id: &str, cause: &str) -> String {
-    format!(
-        "the note was created (id {note_id}) but its body could not be saved: {cause}. \
-         Do not create it again; use update_note with note {note_id} to set the body."
+    created_but_failed(
+        &format!("note {note_id}"),
+        "its body could not be saved",
+        cause,
+        &format!("use update_note with note {note_id} to set the body"),
     )
 }
 

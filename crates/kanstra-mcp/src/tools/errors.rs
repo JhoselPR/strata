@@ -27,34 +27,38 @@ fn has_dependents(ids: &[String]) -> String {
     )
 }
 
+/// One line per broken phase rule, without the retry hint.
+pub fn violations_text(vs: &[Violation]) -> String {
+    vs.iter()
+        .map(|v| match v {
+            Violation::OnlyFrom { allowed } => {
+                format!("phase only accepts tasks from: {}", allowed.join(", "))
+            }
+            Violation::WipLimit { limit } => format!("phase is at its WIP limit ({limit})"),
+            Violation::MissingField(f) => format!("required field missing: {}", field_name(*f)),
+            Violation::PendingDependencies(n) => format!("task has {n} pending dependencies"),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Error text when an item was created but a follow-up write failed: it names
+/// the item so the agent does not retry into a duplicate. `item` is e.g.
+/// `"task CX-8"`, `step` what failed, `fix` how to finish the job.
+pub fn created_but_failed(item: &str, step: &str, cause: &str, fix: &str) -> String {
+    format!("the {item} was created but {step}: {cause}. Do not create it again; {fix}.")
+}
+
 fn map(e: Error, dependents: impl FnOnce(&[Id]) -> String) -> ToolError {
     let msg = match e {
         Error::NotFound { kind, id } => format!("{} not found: {id}", singular(kind)),
         Error::Archived => {
             "this project is archived (read-only); the user must restore it in the app".into()
         }
-        Error::RuleViolation(vs) => {
-            let mut lines: Vec<String> = vs
-                .iter()
-                .map(|v| match v {
-                    Violation::OnlyFrom { allowed } => {
-                        format!("phase only accepts tasks from: {}", allowed.join(", "))
-                    }
-                    Violation::WipLimit { limit } => format!("phase is at its WIP limit ({limit})"),
-                    Violation::MissingField(f) => {
-                        format!("required field missing: {}", field_name(*f))
-                    }
-                    Violation::PendingDependencies(n) => {
-                        format!("task has {n} pending dependencies")
-                    }
-                })
-                .collect();
-            lines.push(
-                "Retry with force: true to move anyway; the override is recorded in the history."
-                    .into(),
-            );
-            lines.join("\n")
-        }
+        Error::RuleViolation(vs) => format!(
+            "{}\nRetry with force: true to move anyway; the override is recorded in the history.",
+            violations_text(&vs)
+        ),
         Error::DependencyCycle => "that dependency would create a cycle".into(),
         Error::HasDependents(ids) => dependents(&ids),
         Error::Validation(m) => m,

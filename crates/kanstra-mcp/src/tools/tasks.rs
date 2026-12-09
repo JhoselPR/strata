@@ -2,10 +2,13 @@
 //! `Origin::Mcp` (via `Ctx::store`), so every change is recorded as the agent's.
 
 use super::args::*;
-use super::errors::from_core_in;
+use super::errors::{created_but_failed, from_core_in, violations_text};
 use super::view::*;
 use super::{Ctx, Tool, ToolError};
-use kanstra_core::{parse_quick_add, MoveTo, NewTask, Priority, Scope, Store, Task, TaskPatch};
+use kanstra_core::text::normalize;
+use kanstra_core::{
+    parse_quick_add, Error, Id, MoveTo, NewTask, Priority, Scope, Store, Task, TaskPatch,
+};
 use serde_json::{json, Value};
 
 const SCOPE_HELP: &str = "\"general\" or a project key such as CX (any case) or its UUID.";
@@ -78,8 +81,64 @@ fn task_json(store: &Store, t: &Task) -> Result<Value, ToolError> {
     to_json(task_view(store, t)?)
 }
 
+/// Error text when a task was created but its description could not be saved.
+pub fn description_failure_message(display_id: &str, cause: &str) -> String {
+    created_but_failed(
+        &format!("task {display_id}"),
+        "its description could not be saved",
+        cause,
+        &format!("use update_task with task {display_id} to set the description"),
+    )
+}
+
+fn display_or_uuid(store: &Store, t: &Task) -> String {
+    store.display_id(t).unwrap_or_else(|_| t.id.to_string())
+}
+
+/// Takes a task that was just created in (or relocated to) its scope's first
+/// phase on to `phase_id`, evaluating that phase's rules like `move_task`.
+/// `lead` says what already happened ("created CX-8", "moved GEN-1 to CX as
+/// CX-8"); a refusal names the task and the phase it stayed in.
+fn settle_phase(
+    store: &mut Store,
+    task: Task,
+    phase_id: Option<Id>,
+    force: bool,
+    lead: &str,
+) -> Result<Task, ToolError> {
+    let Some(phase_id) = phase_id.filter(|p| *p != task.phase_id) else {
+        return Ok(task);
+    };
+    let to = MoveTo {
+        phase_id,
+        before: None,
+    };
+    store.move_task(task.id, to, force).map_err(|e| {
+        let phases = store.phases(task.scope).unwrap_or_default();
+        let name = |id: Id| {
+            phases
+                .iter()
+                .find(|p| p.id == id)
+                .map_or_else(|| id.to_string(), |p| p.name.clone())
+        };
+        let display = display_or_uuid(store, &task);
+        let (current, wanted) = (name(task.phase_id), name(phase_id));
+        let cause = match e {
+            Error::RuleViolation(vs) => format!(
+                "{}\nThe task exists: do not repeat this call. To move it anyway, call move_task with task {display}, phase \"{wanted}\" and force: true; the override is recorded in the history.",
+                violations_text(&vs)
+            ),
+            e => from_core_in(store, e).message().to_owned(),
+        };
+        ToolError::Failed(format!(
+            "{lead} in '{current}'; could not move it to '{wanted}': {cause}"
+        ))
+    })
+}
+
 fn create_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let title = req_str(args, "title")?.to_owned();
+    let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
     let scope = match opt_str(args, "scope")? {
         Some(s) => resolve_scope(&store, s)?,
@@ -95,10 +154,11 @@ fn create_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let phase_id = opt_str(args, "phase")?
         .map(|n| resolve_phase(&store, scope, n))
         .transpose()?;
+    // Created in the first phase, then moved: the move evaluates the rules.
     let new = NewTask {
         scope,
         title,
-        phase_id,
+        phase_id: None,
         priority: priority(args)?.unwrap_or_default(),
         label_ids,
         assignee_id,
@@ -114,11 +174,29 @@ fn create_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
             description_md: Some(d.to_owned()),
             ..Default::default()
         };
-        task = store
-            .update_task(task.id, patch)
-            .map_err(|e| from_core_in(&store, e))?;
+        task = store.update_task(task.id, patch).map_err(|e| {
+            let cause = from_core_in(&store, e);
+            ToolError::Failed(description_failure_message(
+                &display_or_uuid(&store, &task),
+                cause.message(),
+            ))
+        })?;
     }
+    let lead = format!("created {}", display_or_uuid(&store, &task));
+    let task = settle_phase(&mut store, task, phase_id, force, &lead)?;
     task_json(&store, &task)
+}
+
+/// Core's rule for `>phase`: the first phase, in column order, whose name
+/// starts with the typed text (both normalized).
+fn quick_add_phase(store: &Store, scope: Scope, text: &str) -> Result<Option<Id>, ToolError> {
+    let wanted = normalize(text);
+    Ok(store
+        .phases(scope)
+        .map_err(|e| from_core_in(store, e))?
+        .into_iter()
+        .find(|p| normalize(&p.name).starts_with(&wanted))
+        .map(|p| p.id))
 }
 
 fn quick_add(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
@@ -128,10 +206,22 @@ fn quick_add(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         Some(s) => resolve_scope(&store, s)?,
         None => Scope::General,
     };
-    let parsed = parse_quick_add(text, ctx.today);
-    let (task, unresolved) = store
+    let force = opt_bool(args, "force")?.unwrap_or(false);
+    let mut parsed = parse_quick_add(text, ctx.today);
+    // The phase is applied afterwards with a rule-checked move, not by quick_add.
+    let phase_text = parsed.phase.take();
+    let phase_id = match &phase_text {
+        Some(p) => quick_add_phase(&store, scope, p)?,
+        None => None,
+    };
+    let (task, mut unresolved) = store
         .quick_add(scope, &parsed)
         .map_err(|e| from_core_in(&store, e))?;
+    if let (Some(p), None) = (phase_text, phase_id) {
+        unresolved.push(p);
+    }
+    let lead = format!("created {}", display_or_uuid(&store, &task));
+    let task = settle_phase(&mut store, task, phase_id, force, &lead)?;
     Ok(json!({ "task": task_json(&store, &task)?, "unresolved": unresolved }))
 }
 
@@ -217,13 +307,23 @@ fn move_task_to_project(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let target = req_str(args, "scope")?;
     let phase = opt_str(args, "phase")?;
+    let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
     let task = resolve_task(&store, id)?;
     let scope = resolve_scope(&store, target)?;
     let phase_id = phase.map(|n| resolve_phase(&store, scope, n)).transpose()?;
+    let old_display = display_or_uuid(&store, &task);
+    // Relocated to the target's first phase, then moved: the move evaluates the rules.
     let moved = store
-        .move_task_to_scope(task.id, scope, phase_id)
+        .move_task_to_scope(task.id, scope, None)
         .map_err(|e| from_core_in(&store, e))?;
+    let new_display = display_or_uuid(&store, &moved);
+    let target_name = match scope {
+        Scope::General => "general".to_owned(),
+        Scope::Project(p) => store.project(p).map_err(|e| from_core_in(&store, e))?.key,
+    };
+    let lead = format!("moved {old_display} to {target_name} as {new_display}");
+    let moved = settle_phase(&mut store, moved, phase_id, force, &lead)?;
     task_json(&store, &moved)
 }
 
@@ -252,7 +352,7 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "create_task",
-            description: "Creates a task in General or in a project and returns it. Labels and the assignee must already exist (use quick_add to create new labels). The task goes to the first phase unless a phase is given.",
+            description: "Creates a task in General or in a project and returns it. Labels and the assignee must already exist (use quick_add to create new labels). The task goes to the first phase; with phase it is then moved there, and that phase's rules apply as with move_task (force: true overrides them). If the rules refuse, the task still exists in the first phase and the error names it.",
             input_schema: schema(
                 json!({
                     "scope": {"type": "string", "description": format!("{SCOPE_HELP} Default \"general\".")},
@@ -264,6 +364,7 @@ pub fn tools() -> Vec<Tool> {
                     "start_date": {"type": "string", "description": "YYYY-MM-DD."},
                     "due_date": {"type": "string", "description": "YYYY-MM-DD."},
                     "phase": {"type": "string", "description": "Phase name of the scope (default: the first phase)."},
+                    "force": {"type": "boolean", "description": FORCE_HELP},
                 }),
                 &["title"],
             ),
@@ -272,11 +373,12 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "quick_add",
-            description: "Creates a task from one line of quick-add text and returns it with `unresolved`, the typed names that matched nothing. Words separated by spaces; the keywords are Spanish and ignore case and accents. #label: a label of the scope (created if missing). Priority: !urgente, !alta, !media or !baja. @person: an existing person. Due date: ^hoy, ^mañana, a weekday ^lun ^mar ^mie ^jue ^vie ^sab ^dom (the next one, today included), ^DD/MM (next occurrence) or ^YYYY-MM-DD. Phase: >name or >\"multi word phase\" (a name or its prefix; default the first phase). Any other word, or a token that does not parse (e.g. !high), stays in the title. Example: \"Pagar factura #finanzas !alta ^mañana\" creates \"Pagar factura\" with label finanzas, high priority, due tomorrow.",
+            description: "Creates a task from one line of quick-add text and returns it with `unresolved`, the typed names that matched nothing. Words separated by spaces; the keywords are Spanish and ignore case and accents. #label: a label of the scope (created if missing). Priority: !urgente, !alta, !media or !baja. @person: an existing person. Due date: ^hoy, ^mañana, a weekday ^lun ^mar ^mie ^jue ^vie ^sab ^dom (the next one, today included), ^DD/MM (next occurrence) or ^YYYY-MM-DD. Phase: >name or >\"multi word phase\" (a name or its prefix; default the first phase). Any other word, or a token that does not parse (e.g. !high), stays in the title. A phase's rules apply as with move_task (force: true overrides them); if they refuse, the task still exists in the first phase and the error names it. Example: \"Pagar factura #finanzas !alta ^mañana\" creates \"Pagar factura\" with label finanzas, high priority, due tomorrow.",
             input_schema: schema(
                 json!({
                     "text": {"type": "string", "description": "Quick-add text (syntax in the tool description), e.g. \"Pagar factura #finanzas !alta ^mañana\"."},
                     "scope": {"type": "string", "description": format!("{SCOPE_HELP} Default \"general\".")},
+                    "force": {"type": "boolean", "description": FORCE_HELP},
                 }),
                 &["text"],
             ),
@@ -333,12 +435,13 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "move_task_to_project",
-            description: "Moves a task to another project or to General and returns it. It gets a new display id there; labels missing in the target are dropped and dependencies on tasks of the old scope become external ones.",
+            description: "Moves a task to another project or to General and returns it. It gets a new display id there; labels missing in the target are dropped and dependencies on tasks of the old scope become external ones. It lands in the target's first phase; with phase it is then moved there, and that phase's rules apply as with move_task (force: true overrides them). If the rules refuse, the task stays in the target's first phase and the error names it.",
             input_schema: schema(
                 json!({
                     "task": {"type": "string", "description": TASK_HELP},
                     "scope": {"type": "string", "description": format!("Target: {SCOPE_HELP}")},
                     "phase": {"type": "string", "description": "Phase name in the target (default: its first phase)."},
+                    "force": {"type": "boolean", "description": FORCE_HELP},
                 }),
                 &["task", "scope"],
             ),
