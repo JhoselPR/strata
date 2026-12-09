@@ -38,13 +38,14 @@ pub enum Violation {
 /// Rules broken by moving `task` out of `from` into a phase with `rules`.
 /// `scope_phases` is the scope's phases (id, name) in order; `others_in_target`
 /// counts non-archived tasks already in the target, excluding `task`.
-/// `PendingDependencies` is evaluated elsewhere (dependencies task).
+/// `pending_deps` is the task's unresolved dependency count, computed by the caller.
 pub(crate) fn evaluate(
     rules: &PhaseRules,
     task: &Task,
     from: Id,
     scope_phases: &[(Id, String)],
     others_in_target: usize,
+    pending_deps: u32,
 ) -> Vec<Violation> {
     let mut out = Vec::new();
     if !rules.only_from.is_empty() && !rules.only_from.contains(&from) {
@@ -69,6 +70,9 @@ pub(crate) fn evaluate(
         if !present {
             out.push(Violation::MissingField(*field));
         }
+    }
+    if rules.block_pending_deps && pending_deps > 0 {
+        out.push(Violation::PendingDependencies(pending_deps));
     }
     out
 }

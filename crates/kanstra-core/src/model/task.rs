@@ -4,6 +4,7 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 
+use crate::model::dependency;
 use crate::model::label::{ensure_scope, Label};
 use crate::model::person::Person;
 use crate::model::{non_empty, sort_at};
@@ -363,7 +364,19 @@ impl Store {
                         &[&to.phase_id, &id],
                     )?
                     .len();
-                rules::evaluate(&target.rules, &before, before.phase_id, &phases, others)
+                let pending = if target.rules.block_pending_deps {
+                    dependency::pending_in_tx(tx, id)?
+                } else {
+                    0
+                };
+                rules::evaluate(
+                    &target.rules,
+                    &before,
+                    before.phase_id,
+                    &phases,
+                    others,
+                    pending,
+                )
             };
             if !violations.is_empty() && !force {
                 return Err(Error::RuleViolation(violations));

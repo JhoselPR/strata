@@ -1,11 +1,12 @@
 //! People: assignees of tasks, shared across all scopes.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use crate::model::dependency::{Dependency, DependencyKind};
 use crate::model::{non_empty, validate_color};
 use crate::text::normalize;
-use crate::{Error, Id, Result, Row, Store, Tx};
+use crate::{Error, Id, Result, Row, Store, Task, Tx};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Person {
@@ -70,6 +71,24 @@ impl Store {
                 tx.update::<Person>(id, "color", Value::from(color))?;
             }
             tx.get(id)
+        })
+    }
+
+    /// Deletes a person: their tasks become unassigned and their dependencies
+    /// become external ones reading `"{name}: {note}"`.
+    pub fn delete_person(&mut self, id: Id) -> Result<()> {
+        self.write("Eliminar persona", |tx| {
+            let person = tx.get::<Person>(id)?;
+            for task in tx.query::<Task>("assignee_id = ?1", &[&id])? {
+                tx.update::<Task>(task.id, "assignee_id", json!(null))?;
+            }
+            for dep in tx.query::<Dependency>("person_id = ?1", &[&id])? {
+                let text = format!("{}: {}", person.name, dep.note);
+                tx.update::<Dependency>(dep.id, "kind", json!(DependencyKind::External))?;
+                tx.update::<Dependency>(dep.id, "person_id", json!(null))?;
+                tx.update::<Dependency>(dep.id, "text", json!(text))?;
+            }
+            tx.delete::<Person>(id)
         })
     }
 

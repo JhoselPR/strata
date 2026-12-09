@@ -1,6 +1,8 @@
 //! Domain entities stored through `Tx`, plus validation and ordering shared by them.
 
+pub mod checklist;
 pub mod collection;
+pub mod dependency;
 pub mod label;
 pub mod person;
 pub mod phase;
