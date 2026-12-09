@@ -184,3 +184,34 @@ fn general_to_project_and_back() {
         .iter()
         .any(|e| e.field == "scope"));
 }
+
+#[test]
+fn move_when_both_number_pairs_are_occupied_is_replayable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let a = project(&mut store, "AA");
+    let b = project(&mut store, "BB");
+    let first = task(&mut store, a, "a1");
+    for i in 2..=5 {
+        task(&mut store, a, &format!("a{i}"));
+    }
+    task(&mut store, b, "b1");
+    task(&mut store, b, "b2");
+    // (BB, 1) is taken and so is (AA, 3): both orders of a plain swap would collide.
+    let moved = store.move_task_to_scope(first.id, b, None).unwrap();
+    assert_eq!(store.display_id(&moved).unwrap(), "BB-3");
+    // Events, oldest first: the number/scope sequence must be safe to replay.
+    let mut seq: Vec<(String, String)> = store
+        .history(first.id)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.field == "number" || e.field == "scope")
+        .filter(|e| e.old.is_some())
+        .map(|e| (e.field, e.new.unwrap().to_string()))
+        .collect();
+    seq.reverse();
+    let fields: Vec<&str> = seq.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(fields, ["number", "scope", "number"]);
+    assert_eq!(seq[0].1, "0");
+    assert_eq!(seq[2].1, "3");
+}

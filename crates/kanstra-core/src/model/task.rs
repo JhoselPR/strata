@@ -428,10 +428,15 @@ impl Store {
             };
             if taken(tx, target, before.number)? {
                 if taken(tx, before.scope, number)? {
+                    // Park at 0, a reserved slot (task numbers start at 1), move scope,
+                    // then take the real number: (old,0) -> (target,0) -> (target,n).
                     tx.update::<Task>(id, "number", json!(0))?;
+                    tx.update::<Task>(id, "scope", json!(target))?;
+                    tx.update::<Task>(id, "number", json!(number))?;
+                } else {
+                    tx.update::<Task>(id, "number", json!(number))?;
+                    tx.update::<Task>(id, "scope", json!(target))?;
                 }
-                tx.update::<Task>(id, "number", json!(number))?;
-                tx.update::<Task>(id, "scope", json!(target))?;
             } else {
                 tx.update::<Task>(id, "scope", json!(target))?;
                 tx.update::<Task>(id, "number", json!(number))?;
