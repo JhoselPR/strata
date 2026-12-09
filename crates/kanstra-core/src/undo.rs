@@ -190,7 +190,12 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
                 let row = with_counter(tx, &table, entity, row)?;
                 tx.insert_json(&table, &row)
             }
-            None => tx.delete_by_id(&table, entity).map(drop),
+            None => {
+                if table == "projects" && has_scoped_rows(tx, entity)? {
+                    return Err(Error::UndoConflict);
+                }
+                tx.delete_by_id(&table, entity).map(drop)
+            }
         }
     } else {
         let current = tx
@@ -201,6 +206,21 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
         }
         tx.update_field_json(&table, entity, &field, target.ok_or_else(malformed)?)
     }
+}
+
+/// Whether any row still lives in the project's scope. Those rows have no foreign
+/// key to `projects` (`scope` is text), so deleting the project would orphan them.
+/// Called just before a replay deletes the row: the group's own rows in it are
+/// already gone (they were inserted after it), so any left belong to someone else.
+fn has_scoped_rows(tx: &Tx<'_>, project: Id) -> Result<bool> {
+    Ok(tx.conn().query_row(
+        "SELECT EXISTS (SELECT 1 FROM tasks WHERE scope = ?1)
+             OR EXISTS (SELECT 1 FROM notes WHERE scope = ?1)
+             OR EXISTS (SELECT 1 FROM labels WHERE scope = ?1)
+             OR EXISTS (SELECT 1 FROM phases WHERE scope = ?1)",
+        [project],
+        |r| r.get(0),
+    )?)
 }
 
 /// A `settings` event: `field` is the setting key, `old`/`new` its JSON values

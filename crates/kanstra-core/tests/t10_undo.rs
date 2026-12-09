@@ -485,3 +485,47 @@ fn undo_move_to_scope_after_other_origin_took_old_number_in_target() {
     assert_eq!(user.display_id(&back).unwrap(), "CX-5");
     assert_eq!(content(back), content(last));
 }
+
+/// Rows without a foreign key to their project (notes, labels, tasks, phases use
+/// `scope`) still block undoing the project's creation when another origin
+/// added them: the undo would leave them orphaned.
+#[test]
+fn undo_create_project_conflicts_with_rows_added_by_other_origin() {
+    for kind in ["note", "label", "phase", "task"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut user = open(&dir);
+        let mut mcp = open_mcp(&dir);
+        let c = user
+            .create_collection(NewCollection {
+                name: "Col".into(),
+                symbol: "folder".into(),
+                color: "#3B82F6".into(),
+            })
+            .unwrap();
+        let p = user
+            .create_project(NewProject {
+                collection_id: c.id,
+                name: "Proyecto".into(),
+                key: "CX".into(),
+                symbol: "rocket".into(),
+            })
+            .unwrap();
+        let scope = Scope::Project(p.id);
+        match kind {
+            "note" => drop(mcp.create_note(scope, "de Claude").unwrap()),
+            "label" => drop(mcp.create_label(scope, "suya", "#112233").unwrap()),
+            "phase" => drop(mcp.create_phase(scope, "Extra", "#112233").unwrap()),
+            _ => drop(task(&mut mcp, scope, "de Claude")),
+        }
+        let notes = user.list_notes(scope).unwrap();
+        let labels = user.list_labels(scope).unwrap();
+        let phases = user.phases(scope).unwrap();
+        let project = user.project(p.id).unwrap();
+
+        assert!(matches!(user.undo(), Err(Error::UndoConflict)), "{kind}");
+        assert_eq!(user.project(p.id).unwrap(), project, "{kind}");
+        assert_eq!(user.phases(scope).unwrap(), phases, "{kind}");
+        assert_eq!(user.list_notes(scope).unwrap(), notes, "{kind}");
+        assert_eq!(user.list_labels(scope).unwrap(), labels, "{kind}");
+    }
+}
