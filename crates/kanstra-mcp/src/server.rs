@@ -26,14 +26,24 @@ impl Server {
     pub fn handle_line(&self, line: &str) -> Option<String> {
         let msg: Value = match serde_json::from_str(line) {
             Ok(v) => v,
-            Err(e) => return Some(rpc::error(&Value::Null, PARSE_ERROR, &format!("Parse error: {e}"))),
+            Err(e) => {
+                return Some(rpc::error(
+                    &Value::Null,
+                    PARSE_ERROR,
+                    &format!("Parse error: {e}"),
+                ))
+            }
         };
         let Some(obj) = msg.as_object() else {
             return Some(rpc::error(&Value::Null, INVALID_REQUEST, "Invalid request"));
         };
         let Some(method) = obj.get("method").and_then(Value::as_str) else {
             let id = obj.get("id").cloned().unwrap_or(Value::Null);
-            return Some(rpc::error(&id, INVALID_REQUEST, "Invalid request: missing method"));
+            return Some(rpc::error(
+                &id,
+                INVALID_REQUEST,
+                "Invalid request: missing method",
+            ));
         };
         let Some(id) = obj.get("id") else {
             return None; // notification
@@ -103,7 +113,11 @@ impl Server {
         let outcome = catch_unwind(AssertUnwindSafe(|| (tool.run)(&ctx, &args)));
         Ok(match outcome {
             Ok(Ok(value)) => {
-                let structured = if value.is_object() { value } else { json!({"items": value}) };
+                let structured = if value.is_object() {
+                    value
+                } else {
+                    json!({"items": value})
+                };
                 json!({
                     "content": [{"type": "text", "text": structured.to_string()}],
                     "structuredContent": structured,
@@ -137,6 +151,9 @@ pub fn resolve_data_dir(
     }
     match home.filter(|h| !h.is_empty()) {
         Some(h) => Ok(PathBuf::from(h).join("Library/Application Support/Kanstra")),
-        None => Err("cannot determine data dir: pass --data-dir, or set KANSTRA_DATA_DIR or HOME".to_string()),
+        None => Err(
+            "cannot determine data dir: pass --data-dir, or set KANSTRA_DATA_DIR or HOME"
+                .to_string(),
+        ),
     }
 }

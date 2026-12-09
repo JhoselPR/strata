@@ -1,5 +1,9 @@
 //! Tool registry.
 
+pub mod args;
+pub mod errors;
+pub mod view;
+
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use kanstra_core::{Origin, Store};
 use serde_json::Value;
@@ -28,7 +32,11 @@ pub struct Ctx {
 impl Ctx {
     pub fn new(data_dir: PathBuf) -> Ctx {
         let now = Local::now().naive_local();
-        Ctx { data_dir, today: now.date(), now }
+        Ctx {
+            data_dir,
+            today: now.date(),
+            now,
+        }
     }
 
     pub fn store(&self) -> Result<Store, ToolError> {

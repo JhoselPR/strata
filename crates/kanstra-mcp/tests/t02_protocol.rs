@@ -13,12 +13,20 @@ fn s(v: &str) -> String {
 #[test]
 fn initialize_negotiates_version() {
     let t = new_server();
-    let r = rpc(&t.server, "initialize", json!({"protocolVersion": "2025-06-18"}));
+    let r = rpc(
+        &t.server,
+        "initialize",
+        json!({"protocolVersion": "2025-06-18"}),
+    );
     assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(r["result"]["serverInfo"]["name"], "kanstra-mcp");
     assert_eq!(r["result"]["capabilities"]["tools"]["listChanged"], false);
     assert!(r["result"]["instructions"].is_string());
-    let r = rpc(&t.server, "initialize", json!({"protocolVersion": "1999-01-01"}));
+    let r = rpc(
+        &t.server,
+        "initialize",
+        json!({"protocolVersion": "1999-01-01"}),
+    );
     assert_eq!(r["result"]["protocolVersion"], "2025-11-25");
 }
 
@@ -79,11 +87,19 @@ fn mk(name: &'static str, run: fn(&Ctx, &Value) -> Result<Value, ToolError>) -> 
 
 #[test]
 fn tool_panic_becomes_error_result() {
-    let t = new_server_with(vec![mk("boom", boom), mk("ok", ok_tool), mk("bad", bad_tool)]);
+    let t = new_server_with(vec![
+        mk("boom", boom),
+        mk("ok", ok_tool),
+        mk("bad", bad_tool),
+    ]);
     let r = rpc(&t.server, "tools/call", json!({"name": "boom"}));
     assert_eq!(r["result"]["isError"], true);
     assert_eq!(r["result"]["content"][0]["text"], "internal error");
-    let r = rpc(&t.server, "tools/call", json!({"name": "ok", "arguments": {}}));
+    let r = rpc(
+        &t.server,
+        "tools/call",
+        json!({"name": "ok", "arguments": {}}),
+    );
     assert_eq!(r["result"]["isError"], false);
     assert_eq!(r["result"]["structuredContent"], json!({"items": [1, 2]}));
     assert_eq!(r["result"]["content"][0]["text"], r#"{"items":[1,2]}"#);
@@ -91,7 +107,10 @@ fn tool_panic_becomes_error_result() {
     assert_eq!(r["result"]["isError"], true);
     let r = rpc(&t.server, "tools/list", json!({}));
     assert_eq!(r["result"]["tools"][0]["annotations"]["readOnlyHint"], true);
-    assert_eq!(r["result"]["tools"][0]["annotations"]["destructiveHint"], false);
+    assert_eq!(
+        r["result"]["tools"][0]["annotations"]["destructiveHint"],
+        false
+    );
 }
 
 #[test]
