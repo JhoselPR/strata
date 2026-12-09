@@ -894,7 +894,10 @@ mod tests {
         });
         let mut doc = store.export_document(ExportScope::All).unwrap();
         assert!(doc.collections.is_empty());
-        assert!(doc.projects.is_empty(), "project written after the snapshot");
+        assert!(
+            doc.projects.is_empty(),
+            "project written after the snapshot"
+        );
         assert!(doc.tasks.is_empty(), "task written after the snapshot");
         check(&mut doc).unwrap();
     }

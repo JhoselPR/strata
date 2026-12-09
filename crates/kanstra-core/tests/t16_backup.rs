@@ -373,7 +373,10 @@ fn restore_refuses_while_a_store_is_open() {
         Err(Error::InUse)
     ));
     assert_eq!(read_all(data.path()), before, "nothing touched");
-    assert_eq!(names(&mcp), vec!["Antes".to_string(), "Despues".to_string()]);
+    assert_eq!(
+        names(&mcp),
+        vec!["Antes".to_string(), "Despues".to_string()]
+    );
 
     drop(mcp);
     Store::restore_backup(&b, data.path()).unwrap();

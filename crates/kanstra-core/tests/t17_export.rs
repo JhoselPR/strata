@@ -626,7 +626,12 @@ fn general_tasks_get_new_numbers_and_match_labels_and_phases_by_name() {
     })
     .unwrap();
     describe(&mut src, &g1, "ver [[gen-2]]");
-    note(&mut src, Scope::General, "N", "[[GEN-1]] [[GEN-2]] [[GEN-40]]");
+    note(
+        &mut src,
+        Scope::General,
+        "N",
+        "[[GEN-1]] [[GEN-2]] [[GEN-40]]",
+    );
     let path = src.export(ExportScope::All, out.path(), false).unwrap();
 
     let mut dst = open(b.path());
