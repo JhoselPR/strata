@@ -405,8 +405,10 @@ impl Tx<'_> {
         if old == new {
             return Ok(());
         }
-        let row = get_json(&self.tx, table, id)?;
-        crate::search::reindex(&self.tx, table, id, row.as_ref())?;
+        if crate::search::is_indexed(table, field) {
+            let row = get_json(&self.tx, table, id)?;
+            crate::search::reindex(&self.tx, table, id, row.as_ref())?;
+        }
         self.push_event(table, id, field, Some(&old), Some(&new))
     }
 

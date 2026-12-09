@@ -198,7 +198,7 @@ fn existing_database_is_backfilled_on_reopen() {
     rusqlite::Connection::open(dir.path().join("kanstra.db"))
         .unwrap()
         .execute_batch(
-            "DROP TABLE search_index; DROP TABLE notes;
+            "DROP TABLE search_index; DROP TABLE notes; DROP TABLE search_rowid;
              DROP INDEX undo_groups_undo_target; DROP INDEX undo_groups_redoable;
              PRAGMA user_version = 6;",
         )
@@ -224,4 +224,107 @@ fn notes_of_archived_project_are_archived() {
             .collect::<Vec<_>>(),
         vec![("Pasaporte viejo", false), ("Pasaporte", true)]
     );
+}
+
+/// ⌘K searches a project's context too: description, links and facts.
+#[test]
+fn project_context_is_searchable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let p = project(&mut s, "Clínica", "CLI");
+    s.update_project(
+        p.id,
+        kanstra_core::ProjectPatch {
+            links: Some(vec![kanstra_core::Link {
+                title: "Tablero Figma".into(),
+                url: "https://figma.com/file/xyz".into(),
+            }]),
+            facts: Some(vec![kanstra_core::Fact {
+                key: "Contacto".into(),
+                value: "Doctora Pérez".into(),
+            }]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    for q in ["figma", "tablero", "contacto", "perez"] {
+        let hits = s.search(q, 10).unwrap();
+        assert_eq!(hits.len(), 1, "{q}");
+        assert_eq!(
+            (hits[0].kind, hits[0].id),
+            (SearchKind::Project, p.id),
+            "{q}"
+        );
+    }
+    // Undo takes them out of the index again.
+    s.undo().unwrap();
+    assert!(s.search("perez", 10).unwrap().is_empty());
+}
+
+/// Release-mode budget (`cargo test --release -- --ignored`): with 10k indexed
+/// tasks, deleting a phase that moves 100 of them, and undoing it, stay < 50 ms.
+#[test]
+#[ignore]
+fn perf_delete_phase_with_10k_tasks() {
+    use std::time::{Duration, Instant};
+    let (src_dir, out, dir) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    // Seed through import (one write that indexes every task): build the file
+    // from a one-task export.
+    let mut src = open(&src_dir);
+    let p = project(&mut src, "Grande", "BIG");
+    let one = src
+        .create_task(NewTask {
+            scope: Scope::Project(p.id),
+            title: "semilla".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let phases = src.phases(Scope::Project(p.id)).unwrap();
+    let path = src
+        .export(kanstra_core::ExportScope::All, out.path(), false)
+        .unwrap();
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let template = doc["tasks"][0].clone();
+    assert_eq!(template["id"], serde_json::json!(one.id));
+    let tasks: Vec<serde_json::Value> = (0..10_000)
+        .map(|i| {
+            let mut t = template.clone();
+            t["id"] = serde_json::json!(kanstra_core::Id::new());
+            t["number"] = serde_json::json!(i + 1);
+            t["title"] = serde_json::json!(format!("Tarea número {i}"));
+            t["description_md"] = serde_json::json!(format!("Descripción de la tarea {i}"));
+            t["sort"] = serde_json::json!(i as f64);
+            let phase = if i < 100 { phases[1].id } else { phases[0].id };
+            t["phase_id"] = serde_json::json!(phase);
+            t
+        })
+        .collect();
+    doc["tasks"] = serde_json::Value::Array(tasks);
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+
+    let mut s = open(&dir);
+    let t = Instant::now();
+    s.import(&path).unwrap();
+    println!("import 10k tasks: {:?}", t.elapsed());
+    let scope = Scope::Project(s.list_projects(false).unwrap()[0].id);
+    let phases = s.phases(scope).unwrap();
+    assert_eq!(s.search("número", 20_000).unwrap().len(), 10_000);
+
+    let t = Instant::now();
+    s.delete_phase(phases[1].id, phases[0].id).unwrap();
+    let delete = t.elapsed();
+    let t = Instant::now();
+    s.undo().unwrap();
+    let undo = t.elapsed();
+    println!("delete_phase moving 100 of 10k tasks: {delete:?}; its undo: {undo:?}");
+    assert_eq!(s.phases(scope).unwrap(), phases);
+    assert_eq!(s.search("número", 20_000).unwrap().len(), 10_000);
+    let limit = Duration::from_millis(50);
+    assert!(delete < limit, "delete_phase {delete:?}");
+    assert!(undo < limit, "undo {undo:?}");
 }

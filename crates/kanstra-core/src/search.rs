@@ -3,7 +3,7 @@
 //! The index is maintained by the raw write ops in `write.rs` (so undo/redo
 //! reindex too), computed from each row's JSON as stored.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
 use crate::{Error, Id, Result, Store};
@@ -47,15 +47,41 @@ pub struct SearchHit {
     pub archived: bool,
 }
 
-/// What to index for a row of `table`: kind, title and body.
+/// What to index for a row of `table`: kind, title and body. A project's body is
+/// its context: description, then each link's title and url, then each fact's
+/// key and value, one per line (migration 0010 builds the same text in SQL).
 pub(crate) fn search_doc(table: &str, row: &Value) -> Option<(SearchKind, String, String)> {
     let text = |k: &str| row.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
     match table {
         "tasks" => Some((SearchKind::Task, text("title"), text("description_md"))),
-        "projects" => Some((SearchKind::Project, text("name"), text("description_md"))),
+        "projects" => {
+            let mut body = text("description_md");
+            let pairs = [("links", "title", "url"), ("facts", "key", "value")];
+            for (list, a, b) in pairs {
+                let items = row.get(list).and_then(Value::as_array);
+                for item in items.into_iter().flatten() {
+                    for k in [a, b] {
+                        body.push('\n');
+                        body.push_str(item.get(k).and_then(Value::as_str).unwrap_or(""));
+                    }
+                }
+            }
+            Some((SearchKind::Project, text("name"), body))
+        }
         "collections" => Some((SearchKind::Collection, text("name"), String::new())),
         "notes" => Some((SearchKind::Note, text("title"), text("body_md"))),
         _ => None,
+    }
+}
+
+/// Whether changing `field` of a `table` row changes its search document.
+pub(crate) fn is_indexed(table: &str, field: &str) -> bool {
+    match table {
+        "tasks" => matches!(field, "title" | "description_md"),
+        "projects" => matches!(field, "name" | "description_md" | "links" | "facts"),
+        "collections" => field == "name",
+        "notes" => matches!(field, "title" | "body_md"),
+        _ => false,
     }
 }
 
@@ -64,19 +90,44 @@ fn kind_of_table(table: &str) -> Option<SearchKind> {
 }
 
 /// Removes the row's entry (if any) and, when `row` is given, indexes it again.
+/// Entries are found by rowid through `search_rowid`, never by scanning.
 pub(crate) fn reindex(conn: &Connection, table: &str, id: Id, row: Option<&Value>) -> Result<()> {
     let Some(kind) = kind_of_table(table) else {
         return Ok(());
     };
-    conn.execute(
-        "DELETE FROM search_index WHERE kind = ?1 AND entity_id = ?2",
-        params![kind.as_str(), id],
-    )?;
-    if let Some((kind, title, body)) = row.and_then(|r| search_doc(table, r)) {
-        conn.execute(
-            "INSERT INTO search_index (kind, entity_id, title, body) VALUES (?1, ?2, ?3, ?4)",
-            params![kind.as_str(), id, title, body],
-        )?;
+    let kind = kind.as_str();
+    let rowid: Option<i64> = conn
+        .prepare_cached("SELECT id FROM search_rowid WHERE kind = ?1 AND entity_id = ?2")?
+        .query_row(params![kind, id], |r| r.get(0))
+        .optional()?;
+    if let Some(rowid) = rowid {
+        conn.prepare_cached("DELETE FROM search_index WHERE rowid = ?1")?
+            .execute([rowid])?;
+    }
+    match row.and_then(|r| search_doc(table, r)) {
+        Some((_, title, body)) => {
+            let rowid = match rowid {
+                Some(rowid) => rowid,
+                None => {
+                    conn.prepare_cached(
+                        "INSERT INTO search_rowid (kind, entity_id) VALUES (?1, ?2)",
+                    )?
+                    .execute(params![kind, id])?;
+                    conn.last_insert_rowid()
+                }
+            };
+            conn.prepare_cached(
+                "INSERT INTO search_index (rowid, kind, entity_id, title, body)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![rowid, kind, id, title, body])?;
+        }
+        None => {
+            if let Some(rowid) = rowid {
+                conn.prepare_cached("DELETE FROM search_rowid WHERE id = ?1")?
+                    .execute([rowid])?;
+            }
+        }
     }
     Ok(())
 }
