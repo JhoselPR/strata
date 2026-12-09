@@ -299,3 +299,33 @@ fn out_of_range_due_date_is_refused() {
         .all(|x| x.title != "far"));
     assert_eq!(u.task_by_display_id("CX-1").unwrap().due_date, None);
 }
+
+/// The example in quick_add's description, run verbatim, must do what it shows.
+#[test]
+fn quick_add_documented_example_works() {
+    let t = new_server();
+    seed(t.dir.path());
+    let list = common::rpc(&t.server, "tools/list", json!({}));
+    let desc = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "quick_add")
+        .unwrap()["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let start = desc
+        .find("Example: \"")
+        .unwrap_or_else(|| panic!("no example in: {desc}"))
+        + "Example: \"".len();
+    let example = &desc[start..start + desc[start..].find('"').unwrap()];
+    let r = call(&t.server, "quick_add", json!({"text": example}));
+    let v = &ok(&r)["task"];
+    let tomorrow = chrono::Local::now().date_naive() + chrono::Duration::days(1);
+    assert_eq!(v["title"], "Pagar factura", "{example}");
+    assert_eq!(v["priority"], "high");
+    assert_eq!(v["labels"], json!(["finanzas"]));
+    assert_eq!(v["due_date"], tomorrow.to_string());
+    assert_eq!(ok(&r)["unresolved"], json!([]));
+}

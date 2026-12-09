@@ -272,10 +272,10 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "quick_add",
-            description: "Creates a task from one line of quick-add text: a title plus optional #label (created if missing), !priority, @person, a due date such as \"tomorrow\" or \"fri\", and >phase. Returns the task and the list of tokens that could not be resolved.",
+            description: "Creates a task from one line of quick-add text and returns it with `unresolved`, the typed names that matched nothing. Words separated by spaces; the keywords are Spanish and ignore case and accents. #label: a label of the scope (created if missing). Priority: !urgente, !alta, !media or !baja. @person: an existing person. Due date: ^hoy, ^mañana, a weekday ^lun ^mar ^mie ^jue ^vie ^sab ^dom (the next one, today included), ^DD/MM (next occurrence) or ^YYYY-MM-DD. Phase: >name or >\"multi word phase\" (a name or its prefix; default the first phase). Any other word, or a token that does not parse (e.g. !high), stays in the title. Example: \"Pagar factura #finanzas !alta ^mañana\" creates \"Pagar factura\" with label finanzas, high priority, due tomorrow.",
             input_schema: schema(
                 json!({
-                    "text": {"type": "string", "description": "Quick-add text, e.g. \"Pay invoice #finance !high tomorrow\"."},
+                    "text": {"type": "string", "description": "Quick-add text (syntax in the tool description), e.g. \"Pagar factura #finanzas !alta ^mañana\"."},
                     "scope": {"type": "string", "description": format!("{SCOPE_HELP} Default \"general\".")},
                 }),
                 &["text"],
