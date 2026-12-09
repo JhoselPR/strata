@@ -48,7 +48,7 @@ pub struct CalendarItem {
 }
 
 const DAY: &str = "%Y-%m-%d";
-const ACTIVE_SCOPE: &str =
+pub(crate) const ACTIVE_SCOPE: &str =
     "(scope = 'general' OR scope IN (SELECT id FROM projects WHERE archived_at IS NULL))";
 
 /// Monday and Sunday of the week containing `day`.

@@ -74,7 +74,7 @@ fn new_task_defaults_to_first_phase_end_of_column() {
     assert!(b.sort > a.sort);
     assert_eq!(a.priority, Priority::None);
     assert!(!a.pinned && a.archived_at.is_none() && a.label_ids.is_empty());
-    assert_eq!(a.reminder, serde_json::json!("Default"));
+    assert_eq!(a.reminder, kanstra_core::ReminderSetting::Default);
     assert_eq!(store.task(a.id).unwrap(), a);
 }
 

@@ -46,11 +46,10 @@ impl<'de> Deserialize<'de> for Priority {
     }
 }
 
-/// Placeholder until Task 14 defines the real type; for now the JSON string `"Default"`.
-pub type ReminderSetting = Value;
+use crate::reminders::ReminderSetting;
 
 fn default_reminder() -> ReminderSetting {
-    Value::String("Default".into())
+    ReminderSetting::Default
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,6 +125,7 @@ pub struct TaskPatch {
     pub start_date: Option<Option<NaiveDate>>,
     pub due_date: Option<Option<NaiveDate>>,
     pub pinned: Option<bool>,
+    pub reminder: Option<ReminderSetting>,
 }
 
 /// Destination of `move_task`: a phase, placed before `before` (or last if `None`).
@@ -368,11 +368,18 @@ impl Store {
                 ("start_date", patch.start_date.map(|v| json!(v))),
                 ("due_date", patch.due_date.map(|v| json!(v))),
                 ("pinned", patch.pinned.map(Value::from)),
+                ("reminder", patch.reminder.map(|r| json!(r))),
             ];
             for (field, value) in fields {
                 if let Some(value) = value {
                     tx.update::<Task>(id, field, value)?;
                 }
+            }
+            // A new due date invalidates any snooze.
+            if before.snoozed_until.is_some()
+                && patch.due_date.is_some_and(|d| d != before.due_date)
+            {
+                tx.update::<Task>(id, "snoozed_until", json!(null))?;
             }
             touch(tx, &before)
         })
