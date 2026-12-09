@@ -109,7 +109,12 @@ impl Store {
         result
     }
 
+    /// Reads every table inside ONE read transaction, so the document is a
+    /// consistent snapshot even while another process writes.
     fn export_document(&self, scope: ExportScope) -> Result<Document> {
+        // DEFERRED: the snapshot starts at the first read; dropping it rolls back
+        // (nothing was written).
+        let _snapshot = self.conn.unchecked_transaction()?;
         let mut doc = Document {
             format: FORMAT.into(),
             version: VERSION,
@@ -128,6 +133,8 @@ impl Store {
         match scope {
             ExportScope::All => {
                 doc.collections = self.query("1 ORDER BY sort, id", &[])?;
+                #[cfg(test)]
+                tests::between_reads();
                 doc.projects = self.query("1 ORDER BY sort, id", &[])?;
                 doc.phases = self.query("1 ORDER BY scope, sort, id", &[])?;
                 doc.labels = self.query("1 ORDER BY scope, id", &[])?;
@@ -824,6 +831,59 @@ fn apply(tx: &mut Tx<'_>, doc: Document) -> Result<ImportReport> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        static BETWEEN_READS: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            std::cell::RefCell::new(None);
+    }
+
+    /// Test seam: runs (once) the closure set by a test between two table reads.
+    pub(super) fn between_reads() {
+        if let Some(f) = BETWEEN_READS.with(|h| h.borrow_mut().take()) {
+            f();
+        }
+    }
+
+    /// Another process writing while an export reads must not tear the document:
+    /// every table is read from the same snapshot.
+    #[test]
+    fn export_reads_one_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), crate::Origin::User).unwrap();
+        let path = dir.path().to_path_buf();
+        BETWEEN_READS.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let mut other = Store::open(&path, crate::Origin::Mcp).unwrap();
+                let c = other
+                    .create_collection(crate::NewCollection {
+                        name: "C".into(),
+                        symbol: "folder".into(),
+                        color: "#3B82F6".into(),
+                    })
+                    .unwrap();
+                let p = other
+                    .create_project(crate::NewProject {
+                        collection_id: c.id,
+                        name: "P".into(),
+                        key: "PP".into(),
+                        symbol: "rocket".into(),
+                    })
+                    .unwrap();
+                other
+                    .create_task(crate::NewTask {
+                        scope: Scope::Project(p.id),
+                        title: "t".into(),
+                        ..Default::default()
+                    })
+                    .unwrap();
+            }))
+        });
+        let mut doc = store.export_document(ExportScope::All).unwrap();
+        assert!(doc.collections.is_empty());
+        assert!(doc.projects.is_empty(), "project written after the snapshot");
+        assert!(doc.tasks.is_empty(), "task written after the snapshot");
+        check(&mut doc).unwrap();
+    }
 
     #[test]
     fn free_key_adds_letters_within_four_chars() {
