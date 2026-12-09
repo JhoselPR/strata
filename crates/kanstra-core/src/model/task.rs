@@ -1,0 +1,354 @@
+//! Tasks: the cards of a scope's board, numbered per scope (`CX-14`, `GEN-3`).
+
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{json, Value};
+
+use crate::model::label::{ensure_scope, Label};
+use crate::model::person::Person;
+use crate::model::{non_empty, sort_at};
+use crate::text::normalize;
+use crate::{ts, Error, Id, Phase, Project, Result, Row, Scope, Store, Tx};
+
+/// Prefix of General's display ids.
+const GENERAL_KEY: &str = "GEN";
+const GENERAL_COUNTER: &str = "general_next_number";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Priority {
+    #[default]
+    None = 0,
+    Low = 1,
+    Medium = 2,
+    High = 3,
+    Urgent = 4,
+}
+
+impl Serialize for Priority {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_u8(*self as u8)
+    }
+}
+
+impl<'de> Deserialize<'de> for Priority {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        Ok(match u8::deserialize(d)? {
+            0 => Priority::None,
+            1 => Priority::Low,
+            2 => Priority::Medium,
+            3 => Priority::High,
+            4 => Priority::Urgent,
+            n => return Err(serde::de::Error::custom(format!("invalid priority: {n}"))),
+        })
+    }
+}
+
+/// Placeholder until Task 14 defines the real type; for now the JSON string `"Default"`.
+pub type ReminderSetting = Value;
+
+fn default_reminder() -> ReminderSetting {
+    Value::String("Default".into())
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Task {
+    pub id: Id,
+    pub scope: Scope,
+    pub number: u32,
+    pub title: String,
+    pub description_md: String,
+    pub phase_id: Id,
+    pub sort: f64,
+    pub priority: Priority,
+    pub label_ids: Vec<Id>,
+    pub assignee_id: Option<Id>,
+    pub start_date: Option<NaiveDate>,
+    pub due_date: Option<NaiveDate>,
+    pub pinned: bool,
+    #[serde(with = "crate::ts::option")]
+    pub archived_at: Option<DateTime<Utc>>,
+    #[serde(default = "default_reminder")]
+    pub reminder: ReminderSetting,
+    pub snoozed_until: Option<NaiveDateTime>,
+    #[serde(with = "crate::ts")]
+    pub created_at: DateTime<Utc>,
+    #[serde(with = "crate::ts")]
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Row for Task {
+    const TABLE: &'static str = "tasks";
+    const JSON_COLUMNS: &'static [&'static str] = &["label_ids", "reminder"];
+    fn id(&self) -> Id {
+        self.id
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewTask {
+    pub scope: Scope,
+    pub title: String,
+    /// `None`: the scope's first phase.
+    pub phase_id: Option<Id>,
+    pub priority: Priority,
+    pub label_ids: Vec<Id>,
+    pub assignee_id: Option<Id>,
+    pub start_date: Option<NaiveDate>,
+    pub due_date: Option<NaiveDate>,
+}
+
+impl Default for NewTask {
+    fn default() -> Self {
+        NewTask {
+            scope: Scope::General,
+            title: String::new(),
+            phase_id: None,
+            priority: Priority::None,
+            label_ids: Vec::new(),
+            assignee_id: None,
+            start_date: None,
+            due_date: None,
+        }
+    }
+}
+
+/// `Some` fields change; for nullable fields `Some(None)` clears the value.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TaskPatch {
+    pub title: Option<String>,
+    pub description_md: Option<String>,
+    pub priority: Option<Priority>,
+    pub label_ids: Option<Vec<Id>>,
+    pub assignee_id: Option<Option<Id>>,
+    pub start_date: Option<Option<NaiveDate>>,
+    pub due_date: Option<Option<NaiveDate>>,
+    pub pinned: Option<bool>,
+}
+
+/// Destination of `move_task`: a phase, placed before `before` (or last if `None`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MoveTo {
+    pub phase_id: Id,
+    pub before: Option<Id>,
+}
+
+fn validate_dates(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
+    match (start, due) {
+        (Some(s), Some(d)) if s > d => Err(Error::Validation(format!(
+            "start_date {s} is after due_date {d}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+fn validate_labels(tx: &Tx<'_>, scope: Scope, label_ids: &[Id]) -> Result<()> {
+    for id in label_ids {
+        if tx.get::<Label>(*id)?.scope != scope {
+            return Err(Error::Validation(format!(
+                "label {id} belongs to another scope"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn ensure_phase_in_scope(tx: &Tx<'_>, phase_id: Id, scope: Scope) -> Result<()> {
+    if tx.get::<Phase>(phase_id)?.scope != scope {
+        return Err(Error::Validation(format!(
+            "phase {phase_id} belongs to another scope"
+        )));
+    }
+    Ok(())
+}
+
+/// Takes the scope's next task number and advances the counter, inside the
+/// caller's write so two creates never share a number.
+fn take_number(tx: &mut Tx<'_>, scope: Scope) -> Result<u32> {
+    match scope {
+        Scope::General => {
+            let n = tx.setting::<u32>(GENERAL_COUNTER)?.unwrap_or(1);
+            tx.set_setting(GENERAL_COUNTER, &(n + 1))?;
+            Ok(n)
+        }
+        Scope::Project(id) => {
+            let n = tx.get::<Project>(id)?.next_number;
+            tx.update::<Project>(id, "next_number", json!(n + 1))?;
+            Ok(n)
+        }
+    }
+}
+
+/// Sort keys of the tasks in `phase_id` other than `except`, ascending, with their ids.
+fn column(tx: &Tx<'_>, phase_id: Id, except: Option<Id>) -> Result<Vec<(Id, f64)>> {
+    Ok(tx
+        .query::<Task>("phase_id = ?1 ORDER BY sort, id", &[&phase_id])?
+        .into_iter()
+        .filter(|t| Some(t.id) != except)
+        .map(|t| (t.id, t.sort))
+        .collect())
+}
+
+/// Sort key for a task placed before `before` in the column, or last.
+fn place(column: &[(Id, f64)], before: Option<Id>) -> Result<f64> {
+    let sorts: Vec<f64> = column.iter().map(|(_, s)| *s).collect();
+    let index = match before {
+        None => sorts.len(),
+        Some(b) => column
+            .iter()
+            .position(|(id, _)| *id == b)
+            .ok_or_else(|| Error::Validation(format!("task {b} is not in the target phase")))?,
+    };
+    Ok(sort_at(&sorts, index))
+}
+
+fn touch(tx: &mut Tx<'_>, before: &Task) -> Result<Task> {
+    let after = tx.get::<Task>(before.id)?;
+    if after != *before {
+        tx.update::<Task>(before.id, "updated_at", json!(ts::format(&ts::now())))?;
+    }
+    tx.get(before.id)
+}
+
+impl Store {
+    /// Creates a task in `phase_id` (default: the scope's first phase), at the end of its column.
+    pub fn create_task(&mut self, new: NewTask) -> Result<Task> {
+        let title = non_empty("title", &new.title)?;
+        validate_dates(new.start_date, new.due_date)?;
+        self.write("Crear tarea", |tx| {
+            ensure_scope(tx, new.scope)?;
+            let phase_id = match new.phase_id {
+                Some(id) => {
+                    ensure_phase_in_scope(tx, id, new.scope)?;
+                    id
+                }
+                None => tx
+                    .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&new.scope.to_string()])?
+                    .first()
+                    .map(|p| p.id)
+                    .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
+            };
+            validate_labels(tx, new.scope, &new.label_ids)?;
+            if let Some(id) = new.assignee_id {
+                tx.get::<Person>(id)?;
+            }
+            let sort = place(&column(tx, phase_id, None)?, None)?;
+            let number = take_number(tx, new.scope)?;
+            let now = ts::now();
+            let task = Task {
+                id: Id::new(),
+                scope: new.scope,
+                number,
+                title,
+                description_md: String::new(),
+                phase_id,
+                sort,
+                priority: new.priority,
+                label_ids: new.label_ids,
+                assignee_id: new.assignee_id,
+                start_date: new.start_date,
+                due_date: new.due_date,
+                pinned: false,
+                archived_at: None,
+                reminder: default_reminder(),
+                snoozed_until: None,
+                created_at: now,
+                updated_at: now,
+            };
+            tx.insert(&task)?;
+            Ok(task)
+        })
+    }
+
+    pub fn update_task(&mut self, id: Id, patch: TaskPatch) -> Result<Task> {
+        let title = patch
+            .title
+            .as_deref()
+            .map(|t| non_empty("title", t))
+            .transpose()?;
+        self.write("Editar tarea", |tx| {
+            let before = tx.get::<Task>(id)?;
+            validate_dates(
+                patch.start_date.unwrap_or(before.start_date),
+                patch.due_date.unwrap_or(before.due_date),
+            )?;
+            if let Some(ids) = &patch.label_ids {
+                validate_labels(tx, before.scope, ids)?;
+            }
+            if let Some(Some(person)) = patch.assignee_id {
+                tx.get::<Person>(person)?;
+            }
+            let fields = [
+                ("title", title.map(Value::from)),
+                ("description_md", patch.description_md.map(Value::from)),
+                ("priority", patch.priority.map(|p| json!(p))),
+                ("label_ids", patch.label_ids.map(|v| json!(v))),
+                ("assignee_id", patch.assignee_id.map(|v| json!(v))),
+                ("start_date", patch.start_date.map(|v| json!(v))),
+                ("due_date", patch.due_date.map(|v| json!(v))),
+                ("pinned", patch.pinned.map(Value::from)),
+            ];
+            for (field, value) in fields {
+                if let Some(value) = value {
+                    tx.update::<Task>(id, field, value)?;
+                }
+            }
+            touch(tx, &before)
+        })
+    }
+
+    pub fn task(&self, id: Id) -> Result<Task> {
+        self.query::<Task>("id = ?1", &[&id])?
+            .pop()
+            .ok_or_else(|| Error::NotFound {
+                kind: Task::TABLE,
+                id: id.to_string(),
+            })
+    }
+
+    /// `"CX-14"` for project tasks, `"GEN-3"` for General.
+    pub fn display_id(&self, task: &Task) -> Result<String> {
+        let key = match task.scope {
+            Scope::General => GENERAL_KEY.to_owned(),
+            Scope::Project(id) => self.project(id)?.key,
+        };
+        Ok(format!("{key}-{}", task.number))
+    }
+
+    /// Finds a task by its display id, ignoring case (`"cx-2"`).
+    pub fn task_by_display_id(&self, display_id: &str) -> Result<Task> {
+        let not_found = || Error::NotFound {
+            kind: Task::TABLE,
+            id: display_id.to_owned(),
+        };
+        let (key, number) = display_id.trim().rsplit_once('-').ok_or_else(not_found)?;
+        let number: u32 = number.parse().map_err(|_| not_found())?;
+        let scope = if normalize(key) == normalize(GENERAL_KEY) {
+            Scope::General
+        } else {
+            let project = self
+                .query::<Project>("key = ?1 COLLATE NOCASE", &[&key.trim()])?
+                .pop()
+                .ok_or_else(not_found)?;
+            Scope::Project(project.id)
+        };
+        self.query::<Task>("scope = ?1 AND number = ?2", &[&scope.to_string(), &number])?
+            .pop()
+            .ok_or_else(not_found)
+    }
+
+    /// Moves a task to `to.phase_id`, before `to.before` or at the end. Within the
+    /// same phase this reorders. `force` is reserved for phase rules (Task 6).
+    pub fn move_task(&mut self, id: Id, to: MoveTo, _force: bool) -> Result<Task> {
+        self.write("Mover tarea", |tx| {
+            let before = tx.get::<Task>(id)?;
+            ensure_phase_in_scope(tx, to.phase_id, before.scope)?;
+            if to.before == Some(id) {
+                return Err(Error::Validation("a task cannot go before itself".into()));
+            }
+            let sort = place(&column(tx, to.phase_id, Some(id))?, to.before)?;
+            tx.update::<Task>(id, "phase_id", json!(to.phase_id))?;
+            tx.update::<Task>(id, "sort", json!(sort))?;
+            touch(tx, &before)
+        })
+    }
+}

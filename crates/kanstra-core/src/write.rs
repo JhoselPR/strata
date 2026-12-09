@@ -28,6 +28,9 @@ const TABLES: &[(&str, &[&str])] = &[
     ("collections", &[]),
     ("projects", &["links", "facts", "theme"]),
     ("phases", &["rules"]),
+    ("tasks", &["label_ids", "reminder"]),
+    ("labels", &[]),
+    ("people", &[]),
 ];
 
 fn known_table(table: &str) -> Result<&'static str> {
@@ -253,6 +256,29 @@ impl Tx<'_> {
         query_rows(&self.tx, where_sql, params)
     }
 
+    /// Reads a JSON setting inside this write's transaction.
+    pub(crate) fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
+        let raw: Option<String> = self
+            .tx
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        raw.map(|s| serde_json::from_str(&s).map_err(Error::from))
+            .transpose()
+    }
+
+    /// Writes a JSON setting atomically with the rest of this write. Settings are
+    /// not rows, so this records no event.
+    pub(crate) fn set_setting<T: Serialize>(&mut self, key: &str, v: &T) -> Result<()> {
+        self.tx.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, serde_json::to_string(v)?],
+        )?;
+        Ok(())
+    }
+
     /// Records an event that is not a row change (e.g. `rule_override`).
     pub fn record(
         &mut self,
@@ -440,6 +466,15 @@ mod tests {
         assert_eq!(
             crate::Phase::JSON_COLUMNS,
             json_columns(crate::Phase::TABLE)
+        );
+        assert_eq!(crate::Task::JSON_COLUMNS, json_columns(crate::Task::TABLE));
+        assert_eq!(
+            crate::Label::JSON_COLUMNS,
+            json_columns(crate::Label::TABLE)
+        );
+        assert_eq!(
+            crate::Person::JSON_COLUMNS,
+            json_columns(crate::Person::TABLE)
         );
     }
 

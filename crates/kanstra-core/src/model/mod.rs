@@ -1,8 +1,11 @@
 //! Domain entities stored through `Tx`, plus validation and ordering shared by them.
 
 pub mod collection;
+pub mod label;
+pub mod person;
 pub mod phase;
 pub mod project;
+pub mod task;
 
 use crate::{Error, Result};
 
