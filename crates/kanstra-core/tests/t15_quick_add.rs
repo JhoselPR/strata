@@ -297,7 +297,8 @@ fn preview_matches_quick_add_result() {
     s.create_phase(Scope::General, "Revisión", "#3B82F6")
         .unwrap();
     let ana = s.create_person("Ana", "#10B981").unwrap();
-    let q = parse_quick_add("t #x !alta @ana ^vie >revis", today());
+    let bug = s.create_label(Scope::General, "Bug", "#EF4444").unwrap();
+    let q = parse_quick_add("t #bug #x !alta @ana ^vie >revis", today());
     let r = s.preview_quick_add(Scope::General, &q).unwrap();
     let (task, unresolved) = s.quick_add(Scope::General, &q).unwrap();
     assert_eq!(task.phase_id, r.task.phase_id.unwrap());
@@ -306,6 +307,16 @@ fn preview_matches_quick_add_result() {
     assert_eq!(task.priority, r.task.priority);
     assert_eq!(task.due_date, r.task.due_date);
     assert_eq!(unresolved, r.unresolved);
+    assert_eq!(r.task.label_ids, vec![bug.id]);
+    assert_eq!(r.labels_to_create, vec!["x"]);
+    let labels = s.list_labels(Scope::General).unwrap();
+    let created: Vec<_> = labels.iter().filter(|l| l.id != bug.id).collect();
+    assert_eq!(
+        created.iter().map(|l| l.name.clone()).collect::<Vec<_>>(),
+        r.labels_to_create
+    );
+    // Typed order: existing "bug" first, then the label created for "x".
+    assert_eq!(task.label_ids, vec![bug.id, created[0].id]);
 }
 
 #[test]

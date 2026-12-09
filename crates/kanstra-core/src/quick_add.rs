@@ -180,12 +180,16 @@ pub fn parse_quick_add(input: &str, today: NaiveDate) -> QuickAdd {
     q
 }
 
+/// A typed label: an existing one or one still to create (first spelling).
+enum LabelSlot {
+    Existing(Id),
+    New(String),
+}
+
 /// Names matched against what already exists. Pure: no reads, no writes.
 struct Matched {
-    /// Ids of the labels that already exist, deduped.
-    label_ids: Vec<Id>,
-    /// Label names to create (first spelling, deduped by `normalize`).
-    labels_to_create: Vec<String>,
+    /// One slot per distinct typed label, in typed order.
+    labels: Vec<LabelSlot>,
     assignee_id: Option<Id>,
     phase_id: Option<Id>,
     unresolved: Vec<String>,
@@ -193,22 +197,19 @@ struct Matched {
 
 /// Shared by the preview and the write path. `phases` must be in column order.
 fn match_names(labels: &[Label], people: &[Person], phases: &[Phase], q: &QuickAdd) -> Matched {
-    let mut label_ids: Vec<Id> = Vec::new();
-    let mut labels_to_create: Vec<String> = Vec::new();
+    let mut slots: Vec<LabelSlot> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     for name in &q.labels {
         let wanted = normalize(name);
-        match labels.iter().find(|l| normalize(&l.name) == wanted) {
-            Some(l) => {
-                if !label_ids.contains(&l.id) {
-                    label_ids.push(l.id);
-                }
-            }
-            None => {
-                if !labels_to_create.iter().any(|n| normalize(n) == wanted) {
-                    labels_to_create.push(name.clone());
-                }
-            }
+        if seen.contains(&wanted) {
+            continue;
         }
+        let slot = match labels.iter().find(|l| normalize(&l.name) == wanted) {
+            Some(l) => LabelSlot::Existing(l.id),
+            None => LabelSlot::New(name.clone()),
+        };
+        seen.push(wanted);
+        slots.push(slot);
     }
     let mut unresolved = Vec::new();
     let assignee_id = q.assignee.as_ref().and_then(|name| {
@@ -230,8 +231,7 @@ fn match_names(labels: &[Label], people: &[Person], phases: &[Phase], q: &QuickA
         found.map(|p| p.id)
     });
     Matched {
-        label_ids,
-        labels_to_create,
+        labels: slots,
         assignee_id,
         phase_id,
         unresolved,
@@ -266,9 +266,17 @@ impl Store {
         let people = self.query::<Person>("1", &[])?;
         let phases = self.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&scope_sql])?;
         let m = match_names(&labels, &people, &phases, q);
+        let mut label_ids = Vec::new();
+        let mut labels_to_create = Vec::new();
+        for slot in &m.labels {
+            match slot {
+                LabelSlot::Existing(id) => label_ids.push(*id),
+                LabelSlot::New(name) => labels_to_create.push(name.clone()),
+            }
+        }
         Ok(QuickAddPreview {
-            task: new_task(scope, q, &m, m.label_ids.clone()),
-            labels_to_create: m.labels_to_create,
+            task: new_task(scope, q, &m, label_ids),
+            labels_to_create,
             unresolved: m.unresolved,
         })
     }
@@ -285,17 +293,15 @@ impl Store {
             ensure_scope(tx, scope)?;
             ensure_writable(tx, scope)?;
             let scope_sql = scope.to_string();
-            let mut labels = tx.query::<Label>("scope = ?1", &[&scope_sql])?;
+            let labels = tx.query::<Label>("scope = ?1", &[&scope_sql])?;
             let people = tx.query::<Person>("1", &[])?;
             let phases = tx.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&scope_sql])?;
             let m = match_names(&labels, &people, &phases, q);
-            // Created labels slot in after the existing ones, in typed order.
             let mut label_ids = Vec::new();
-            for name in &q.labels {
-                let wanted = normalize(name);
-                let id = match labels.iter().find(|l| normalize(&l.name) == wanted) {
-                    Some(l) => l.id,
-                    None => {
+            for slot in &m.labels {
+                label_ids.push(match slot {
+                    LabelSlot::Existing(id) => *id,
+                    LabelSlot::New(name) => {
                         let label = Label {
                             id: Id::new(),
                             scope,
@@ -303,14 +309,9 @@ impl Store {
                             color: NEW_LABEL_COLOR.to_owned(),
                         };
                         tx.insert(&label)?;
-                        let id = label.id;
-                        labels.push(label);
-                        id
+                        label.id
                     }
-                };
-                if !label_ids.contains(&id) {
-                    label_ids.push(id);
-                }
+                });
             }
             let task = create_task_in(tx, new_task(scope, q, &m, label_ids), title)?;
             Ok((task, m.unresolved))
