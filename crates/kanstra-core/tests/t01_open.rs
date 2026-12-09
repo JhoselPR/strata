@@ -100,3 +100,25 @@ fn concurrent_open_on_fresh_dir_migrates_once() {
         assert!(versions.iter().all(|v| *v == versions[0] && *v >= 1));
     }
 }
+
+#[test]
+fn newer_database_is_refused_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let current = open(&dir).schema_version().unwrap();
+    let db = dir.path().join("kanstra.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .pragma_update(None, "user_version", current + 1)
+        .unwrap();
+
+    match Store::open(dir.path(), Origin::User) {
+        Err(kanstra_core::Error::UnsupportedFormat(v)) => assert_eq!(v, current + 1),
+        Err(e) => panic!("unexpected error: {e}"),
+        Ok(_) => panic!("a newer database must not open"),
+    }
+    let version: u32 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, current + 1, "not migrated or rewritten");
+}
