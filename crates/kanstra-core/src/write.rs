@@ -216,6 +216,24 @@ fn not_found(table: &'static str, id: Id) -> Error {
     }
 }
 
+/// What a write's undo group is: a normal action, or an undo/redo of another group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GroupKind {
+    Action,
+    Undo,
+    Redo,
+}
+
+impl GroupKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            GroupKind::Action => "action",
+            GroupKind::Undo => "undo",
+            GroupKind::Redo => "redo",
+        }
+    }
+}
+
 /// An open write: one SQLite transaction and one undo group.
 pub struct Tx<'a> {
     tx: rusqlite::Transaction<'a>,
@@ -223,6 +241,9 @@ pub struct Tx<'a> {
     origin: Origin,
     at: String,
     events: usize,
+    kind: GroupKind,
+    /// Set by undo/redo once the group it reverts or re-applies is known.
+    undo_of: Option<Id>,
 }
 
 impl Tx<'_> {
@@ -385,6 +406,37 @@ impl Tx<'_> {
         Ok(row)
     }
 
+    /// The write's transaction, for undo's bookkeeping queries on `undo_groups`/`events`.
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.tx
+    }
+
+    /// A row as JSON, read like every other read (so values compare equal to events).
+    pub(crate) fn row_json(&self, table: &str, id: Id) -> Result<Option<Value>> {
+        get_json(&self.tx, table, id)
+    }
+
+    /// Whether `field` is a column of `table` (false for unknown tables and for
+    /// non-row events written with `record`, such as `rule_override`).
+    pub(crate) fn has_column(&self, table: &str, field: &str) -> Result<bool> {
+        let Ok(table) = known_table(table) else {
+            return Ok(false);
+        };
+        Ok(columns(&self.tx, table)?.iter().any(|c| c.name == field))
+    }
+
+    /// Names the group this undo/redo write reverts or re-applies, and relabels it.
+    /// The write's group is then kept even if replaying recorded no events.
+    pub(crate) fn set_undo_of(&mut self, target: Id, label: &str) -> Result<()> {
+        debug_assert_ne!(self.kind, GroupKind::Action);
+        self.tx.execute(
+            "UPDATE undo_groups SET undo_of = ?1, label = ?2 WHERE group_id = ?3",
+            params![target, label, self.group_id],
+        )?;
+        self.undo_of = Some(target);
+        Ok(())
+    }
+
     fn push_event(
         &mut self,
         table: &str,
@@ -419,6 +471,17 @@ impl Store {
     /// Runs `f` in one transaction and one new undo group. If `f` fails, nothing
     /// is written. A write that records no events leaves no undo group behind.
     pub fn write<T>(&mut self, label: &str, f: impl FnOnce(&mut Tx<'_>) -> Result<T>) -> Result<T> {
+        self.write_as(GroupKind::Action, label, f)
+    }
+
+    /// `write` with the group's kind. A user `Action` that records events is fresh
+    /// work: it ends every pending redo, in the same transaction.
+    pub(crate) fn write_as<T>(
+        &mut self,
+        kind: GroupKind,
+        label: &str,
+        f: impl FnOnce(&mut Tx<'_>) -> Result<T>,
+    ) -> Result<T> {
         let origin = self.origin;
         let at = ts::format(&ts::now());
         let group_id = Id::new();
@@ -427,9 +490,9 @@ impl Store {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute(
-            "INSERT INTO undo_groups (group_id, seq, origin, at, label)
-             SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4 FROM undo_groups",
-            params![group_id, origin.as_str(), at, label],
+            "INSERT INTO undo_groups (group_id, seq, origin, at, label, kind)
+             SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4, ?5 FROM undo_groups",
+            params![group_id, origin.as_str(), at, label, kind.as_str()],
         )?;
         let mut tx = Tx {
             tx,
@@ -437,11 +500,17 @@ impl Store {
             origin,
             at,
             events: 0,
+            kind,
+            undo_of: None,
         };
         let out = f(&mut tx)?; // dropping `tx` on error rolls everything back
-        if tx.events == 0 {
+        if tx.events == 0 && tx.undo_of.is_none() {
             tx.tx
                 .execute("DELETE FROM undo_groups WHERE group_id = ?1", [group_id])?;
+        }
+        if tx.events > 0 && kind == GroupKind::Action && origin == Origin::User {
+            tx.tx
+                .execute("UPDATE undo_groups SET redoable = 0 WHERE redoable = 1", [])?;
         }
         tx.tx.commit()?;
         Ok(out)

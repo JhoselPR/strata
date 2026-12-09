@@ -1,0 +1,420 @@
+use kanstra_core::{
+    DependencyKind, Error, Id, NewCollection, NewDependency, NewProject, NewTask, Origin, Priority,
+    Scope, Store, Task, TaskPatch,
+};
+
+fn open(dir: &tempfile::TempDir) -> Store {
+    Store::open(dir.path(), Origin::User).unwrap()
+}
+
+fn open_mcp(dir: &tempfile::TempDir) -> Store {
+    Store::open(dir.path(), Origin::Mcp).unwrap()
+}
+
+fn project(store: &mut Store, key: &str) -> (Id, Scope) {
+    let c = store
+        .create_collection(NewCollection {
+            name: format!("Col {key}"),
+            symbol: "folder".into(),
+            color: "#3B82F6".into(),
+        })
+        .unwrap();
+    let p = store
+        .create_project(NewProject {
+            collection_id: c.id,
+            name: format!("Proyecto {key}"),
+            key: key.into(),
+            symbol: "rocket".into(),
+        })
+        .unwrap();
+    (p.id, Scope::Project(p.id))
+}
+
+fn task(store: &mut Store, scope: Scope, t: &str) -> Task {
+    store
+        .create_task(NewTask {
+            scope,
+            title: t.into(),
+            ..Default::default()
+        })
+        .unwrap()
+}
+
+fn retitle(store: &mut Store, id: Id, title: &str) -> Task {
+    store
+        .update_task(
+            id,
+            TaskPatch {
+                title: Some(title.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+}
+
+fn exists(store: &Store, id: Id) -> bool {
+    match store.task(id) {
+        Ok(_) => true,
+        Err(Error::NotFound { .. }) => false,
+        Err(e) => panic!("{e}"),
+    }
+}
+
+#[test]
+fn undo_title_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let t = task(&mut store, Scope::General, "Antes");
+    retitle(&mut store, t.id, "Después");
+
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Editar tarea"));
+    let back = store.task(t.id).unwrap();
+    assert_eq!(back, t, "title and updated_at restored");
+
+    // The undo itself is in the history, by the user.
+    let latest = &store.history(t.id).unwrap()[0];
+    assert_eq!(latest.origin, Origin::User);
+    assert!(latest.field == "title" || latest.field == "updated_at");
+}
+
+#[test]
+fn undo_create_removes_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (pid, scope) = project(&mut store, "CX");
+    let t = task(&mut store, scope, "Nueva");
+    assert_eq!(store.project(pid).unwrap().next_number, 2);
+
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Crear tarea"));
+    assert!(!exists(&store, t.id));
+    // Task numbers are never rewound: CX-1 is not handed out again.
+    assert_eq!(store.project(pid).unwrap().next_number, 2);
+    let next = task(&mut store, scope, "Otra");
+    assert_eq!(next.number, 2);
+}
+
+#[test]
+fn undo_permanent_delete_restores_task_and_checklist() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (_, scope) = project(&mut store, "CX");
+    let t = task(&mut store, scope, "Borrable");
+    let other = task(&mut store, scope, "Depende");
+    let a = store.add_checklist_item(t.id, "uno").unwrap();
+    let b = store.add_checklist_item(t.id, "dos").unwrap();
+    store
+        .add_dependency(t.id, NewDependency::External { text: "x".into() })
+        .unwrap();
+    store
+        .add_dependency(other.id, NewDependency::Task { task_id: t.id })
+        .unwrap();
+    let archived = store.archive_task(t.id, true).unwrap();
+    store.delete_task_permanently(t.id).unwrap();
+    assert!(!exists(&store, t.id));
+
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar tarea"));
+    assert_eq!(store.task(t.id).unwrap(), archived);
+    assert_eq!(store.checklist(t.id).unwrap(), vec![a, b]);
+    assert_eq!(store.dependencies(t.id).unwrap().len(), 1);
+    let incoming = store.dependencies(other.id).unwrap();
+    assert_eq!(incoming.len(), 1);
+    assert_eq!(incoming[0].dep.kind, DependencyKind::Task);
+    assert_eq!(incoming[0].dep.target_task_id, Some(t.id));
+
+    // One more undo un-archives it.
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Archivar tarea"));
+    assert!(store.task(t.id).unwrap().archived_at.is_none());
+}
+
+#[test]
+fn redo_reapplies_and_new_action_clears_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let t = task(&mut store, Scope::General, "A");
+    let b = retitle(&mut store, t.id, "B");
+    let c = retitle(&mut store, t.id, "C");
+
+    assert_eq!(store.redo().unwrap(), None, "nothing undone yet");
+    store.undo().unwrap();
+    store.undo().unwrap();
+    assert_eq!(store.task(t.id).unwrap(), t);
+
+    assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(store.task(t.id).unwrap(), b);
+    assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(store.task(t.id).unwrap(), c);
+    assert_eq!(store.redo().unwrap(), None);
+
+    // A redone group is undoable again.
+    store.undo().unwrap();
+    assert_eq!(store.task(t.id).unwrap(), b);
+
+    // A fresh action empties the redo stack.
+    store.undo().unwrap();
+    retitle(&mut store, t.id, "D");
+    assert_eq!(store.redo().unwrap(), None);
+    assert_eq!(store.task(t.id).unwrap().title, "D");
+    // ...and undo goes to the fresh action, then past the undone ones.
+    store.undo().unwrap();
+    assert_eq!(store.task(t.id).unwrap().title, "A");
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Crear tarea"));
+    assert!(!exists(&store, t.id));
+    assert_eq!(store.undo().unwrap(), None);
+}
+
+#[test]
+fn undo_survives_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = {
+        let mut store = open(&dir);
+        let t = task(&mut store, Scope::General, "A");
+        retitle(&mut store, t.id, "B");
+        retitle(&mut store, t.id, "C");
+        t
+    };
+    {
+        let mut store = open(&dir);
+        store.undo().unwrap();
+        assert_eq!(store.task(t.id).unwrap().title, "B");
+    }
+    {
+        let mut store = open(&dir);
+        store.undo().unwrap();
+        assert_eq!(store.task(t.id).unwrap().title, "A");
+    }
+    {
+        let mut store = open(&dir);
+        store.redo().unwrap();
+        assert_eq!(store.task(t.id).unwrap().title, "B");
+        retitle(&mut store, t.id, "X");
+    }
+    // The fresh action's invalidation of redo is persisted too.
+    let mut store = open(&dir);
+    assert_eq!(store.redo().unwrap(), None);
+    store.undo().unwrap();
+    assert_eq!(store.task(t.id).unwrap().title, "B");
+}
+
+#[test]
+fn undo_conflicts_when_other_origin_changed_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    retitle(&mut user, t.id, "B");
+    let by_claude = retitle(&mut mcp, t.id, "Claude");
+    let events = user.history(t.id).unwrap().len();
+
+    assert!(matches!(user.undo(), Err(Error::UndoConflict)));
+    assert_eq!(user.task(t.id).unwrap(), by_claude, "nothing changed");
+    assert_eq!(user.history(t.id).unwrap().len(), events, "no events");
+    // Still refused on retry: the user's change is never silently skipped.
+    assert!(matches!(user.undo(), Err(Error::UndoConflict)));
+}
+
+#[test]
+fn mcp_store_cannot_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    retitle(&mut mcp, t.id, "Claude");
+
+    assert_eq!(mcp.undo().unwrap(), None);
+    assert_eq!(mcp.redo().unwrap(), None);
+    assert_eq!(user.task(t.id).unwrap().title, "Claude");
+
+    // Even with an undone user group pending, MCP cannot redo it.
+    let u = task(&mut user, Scope::General, "U");
+    user.undo().unwrap();
+    assert_eq!(mcp.redo().unwrap(), None);
+    assert!(!exists(&user, u.id));
+}
+
+#[test]
+fn undo_skips_mcp_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let mine = task(&mut user, Scope::General, "Mía");
+    let theirs = task(&mut user, Scope::General, "Suya");
+    retitle(&mut user, mine.id, "Mía editada");
+    let by_claude = mcp
+        .update_task(
+            theirs.id,
+            TaskPatch {
+                priority: Some(Priority::High),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(user.undo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.task(mine.id).unwrap(), mine);
+    assert_eq!(user.task(theirs.id).unwrap(), by_claude, "MCP change kept");
+}
+
+#[test]
+fn undo_move_task_to_scope_keeps_counters() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (a_id, a) = project(&mut store, "AA");
+    let (b_id, b) = project(&mut store, "BB");
+    let t = task(&mut store, a, "Viajera");
+    task(&mut store, b, "b1");
+    let dependent = task(&mut store, a, "Dependiente");
+    store
+        .add_dependency(dependent.id, NewDependency::Task { task_id: t.id })
+        .unwrap();
+
+    let moved = store.move_task_to_scope(t.id, b, None).unwrap();
+    assert_eq!((moved.scope, moved.number), (b, 2));
+    assert_eq!(store.project(b_id).unwrap().next_number, 3);
+
+    assert_eq!(
+        store.undo().unwrap().as_deref(),
+        Some("Mover tarea a otro ámbito")
+    );
+    assert_eq!(store.task(t.id).unwrap(), t);
+    assert_eq!(store.display_id(&t).unwrap(), "AA-1");
+    let dep = &store.dependencies(dependent.id).unwrap()[0].dep;
+    assert_eq!(dep.kind, DependencyKind::Task);
+    assert_eq!(dep.target_task_id, Some(t.id));
+    // BB-2 is not handed out again; AA's counter is untouched.
+    assert_eq!(store.project(b_id).unwrap().next_number, 3);
+    assert_eq!(store.project(a_id).unwrap().next_number, 3);
+
+    // Redo moves it again with the number it got the first time.
+    assert_eq!(
+        store.redo().unwrap(),
+        Some("Mover tarea a otro ámbito".into())
+    );
+    assert_eq!(store.task(t.id).unwrap(), moved);
+    store.undo().unwrap();
+    assert_eq!(task(&mut store, b, "b3").number, 3);
+}
+
+#[test]
+fn undo_archive_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (pid, scope) = project(&mut store, "CX");
+    store.archive_project(pid).unwrap();
+    assert!(matches!(
+        store.create_task(NewTask {
+            scope,
+            title: "x".into(),
+            ..Default::default()
+        }),
+        Err(Error::Archived)
+    ));
+
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Archivar proyecto"));
+    assert!(store.project(pid).unwrap().archived_at.is_none());
+    task(&mut store, scope, "otra vez editable");
+}
+
+#[test]
+fn redo_conflicts_when_other_origin_changed_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    retitle(&mut user, t.id, "B");
+    user.undo().unwrap();
+    let by_claude = retitle(&mut mcp, t.id, "Claude");
+
+    assert!(matches!(user.redo(), Err(Error::UndoConflict)));
+    assert_eq!(user.task(t.id).unwrap(), by_claude);
+}
+
+#[test]
+fn undo_delete_phase_moves_tasks_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (_, scope) = project(&mut store, "CX");
+    let phases = store.phases(scope).unwrap();
+    let (first, doomed) = (phases[0].id, phases[1].id);
+    let x = store
+        .create_task(NewTask {
+            scope,
+            title: "x".into(),
+            phase_id: Some(doomed),
+            ..Default::default()
+        })
+        .unwrap();
+    let y = store
+        .create_task(NewTask {
+            scope,
+            title: "y".into(),
+            phase_id: Some(doomed),
+            ..Default::default()
+        })
+        .unwrap();
+    store.delete_phase(doomed, first).unwrap();
+    assert_eq!(store.task(x.id).unwrap().phase_id, first);
+
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar fase"));
+    assert_eq!(store.phases(scope).unwrap(), phases);
+    assert_eq!(store.task(x.id).unwrap(), x);
+    assert_eq!(store.task(y.id).unwrap(), y);
+}
+
+#[test]
+fn undo_and_redo_of_project_creation_never_reuse_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (pid, scope) = project(&mut store, "CX");
+    let t = task(&mut store, scope, "uno");
+    store.undo().unwrap(); // task
+    store.undo().unwrap(); // project
+    assert!(store.project(pid).is_err());
+    store.redo().unwrap(); // project
+    store.redo().unwrap(); // task
+    assert_eq!(store.task(t.id).unwrap(), t);
+    assert_eq!(task(&mut store, scope, "dos").number, 2);
+}
+
+#[test]
+fn undo_refuses_to_delete_row_referenced_by_other_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let (_, scope) = project(&mut user, "CX");
+    let phase = user.create_phase(scope, "Extra", "#112233").unwrap();
+    let theirs = mcp
+        .create_task(NewTask {
+            scope,
+            title: "de Claude".into(),
+            phase_id: Some(phase.id),
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert!(matches!(user.undo(), Err(Error::UndoConflict)));
+    assert!(user.phases(scope).unwrap().iter().any(|p| p.id == phase.id));
+    assert!(exists(&user, theirs.id));
+}
+
+/// The move parks the number at 0 when both orders would collide; replaying it
+/// backwards and forwards must stay clear of UNIQUE(scope, number) too.
+#[test]
+fn undo_and_redo_of_parked_move_to_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (_, a) = project(&mut store, "AA");
+    let (_, b) = project(&mut store, "BB");
+    let first = task(&mut store, a, "a1");
+    for i in 2..=5 {
+        task(&mut store, a, &format!("a{i}"));
+    }
+    task(&mut store, b, "b1");
+    task(&mut store, b, "b2");
+    let moved = store.move_task_to_scope(first.id, b, None).unwrap();
+    assert_eq!(moved.number, 3);
+
+    store.undo().unwrap();
+    assert_eq!(store.task(first.id).unwrap(), first);
+    store.redo().unwrap();
+    assert_eq!(store.task(first.id).unwrap(), moved);
+}

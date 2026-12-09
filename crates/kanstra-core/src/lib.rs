@@ -8,6 +8,7 @@ mod model;
 mod rules;
 pub mod text;
 mod ts;
+mod undo;
 mod write;
 
 pub use db::{Origin, Store};

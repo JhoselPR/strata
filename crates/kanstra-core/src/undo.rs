@@ -1,0 +1,222 @@
+//! Persistent undo and redo of the user's own writes.
+//!
+//! Everything lives in `undo_groups`/`events`, so both survive a restart:
+//! - undo reverts the newest user `action` group that is not undone;
+//! - redo re-applies the group whose undo is the most recent, while it is still
+//!   `redoable` (a fresh user action clears that flag on every group);
+//! - MCP groups are never reverted; the conflict check protects their changes.
+//!
+//! Events are replayed with the raw `Tx` operations (no archived guard, no
+//! validation), each checked against the current state just before it is applied.
+//! The whole replay is one write: any conflict rolls everything back.
+
+use rusqlite::{params, OptionalExtension};
+use serde_json::Value;
+
+use crate::write::GroupKind;
+use crate::{Error, Id, Origin, Result, Store, Tx};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Undo,
+    Redo,
+}
+
+struct Step {
+    table: String,
+    entity: Id,
+    field: String,
+    old: Option<Value>,
+    new: Option<Value>,
+}
+
+/// Task-number counters only move forward: reused display ids would re-point
+/// `[[CX-5]]` links in notes. Their events are never replayed or checked.
+fn is_counter(table: &str, field: &str) -> bool {
+    table == "projects" && field == "next_number"
+}
+
+impl Store {
+    /// Reverts the user's newest not-undone action. Returns its label, or `None` if
+    /// there is nothing to undo (always `None` for an MCP store). Fails with
+    /// `UndoConflict`, changing nothing, if anything it touched changed since.
+    pub fn undo(&mut self) -> Result<Option<String>> {
+        if self.origin != Origin::User {
+            return Ok(None);
+        }
+        self.write_as(GroupKind::Undo, "Deshacer", |tx| {
+            let target: Option<(Id, String)> = tx
+                .conn()
+                .query_row(
+                    "SELECT group_id, label FROM undo_groups
+                     WHERE origin = 'user' AND kind = 'action' AND undone = 0
+                     ORDER BY seq DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((group, label)) = target else {
+                return Ok(None);
+            };
+            tx.set_undo_of(group, &format!("Deshacer: {label}"))?;
+            replay(tx, group, Direction::Undo)?;
+            tx.conn().execute(
+                "UPDATE undo_groups SET undone = 1, redoable = 1 WHERE group_id = ?1",
+                params![group],
+            )?;
+            Ok(Some(label))
+        })
+    }
+
+    /// Re-applies the most recently undone group, unless a fresh user action came
+    /// after it. Returns its label, or `None` (always `None` for an MCP store).
+    /// Fails with `UndoConflict`, changing nothing, if its state changed since.
+    pub fn redo(&mut self) -> Result<Option<String>> {
+        if self.origin != Origin::User {
+            return Ok(None);
+        }
+        self.write_as(GroupKind::Redo, "Rehacer", |tx| {
+            let target: Option<(Id, String)> = tx
+                .conn()
+                .query_row(
+                    "SELECT o.group_id, o.label
+                     FROM undo_groups u JOIN undo_groups o ON o.group_id = u.undo_of
+                     WHERE u.kind = 'undo' AND o.undone = 1 AND o.redoable = 1
+                     ORDER BY u.seq DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((group, label)) = target else {
+                return Ok(None);
+            };
+            tx.set_undo_of(group, &format!("Rehacer: {label}"))?;
+            replay(tx, group, Direction::Redo)?;
+            tx.conn().execute(
+                "UPDATE undo_groups SET undone = 0, redoable = 0 WHERE group_id = ?1",
+                params![group],
+            )?;
+            Ok(Some(label))
+        })
+    }
+}
+
+fn load(tx: &Tx<'_>, group: Id) -> Result<Vec<Step>> {
+    let mut stmt = tx.conn().prepare(
+        "SELECT table_name, entity_id, field, old, new FROM events
+         WHERE group_id = ?1 ORDER BY id",
+    )?;
+    let raw = stmt
+        .query_map([group], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Id>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, Option<String>>(4)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let json = |s: Option<String>| s.map(|s| serde_json::from_str(&s)).transpose();
+    raw.into_iter()
+        .map(|(table, entity, field, old, new)| {
+            Ok(Step {
+                table,
+                entity,
+                field,
+                old: json(old)?,
+                new: json(new)?,
+            })
+        })
+        .collect()
+}
+
+/// Replays `group`'s events: backwards towards `old` (undo) or forwards towards
+/// `new` (redo). A constraint failure (e.g. deleting a row another origin now
+/// references, or re-inserting a key taken since) is a conflict too.
+fn replay(tx: &mut Tx<'_>, group: Id, dir: Direction) -> Result<()> {
+    let mut steps = load(tx, group)?;
+    if dir == Direction::Undo {
+        steps.reverse();
+    }
+    for step in steps {
+        apply(tx, step, dir).map_err(|e| match e {
+            Error::Db(rusqlite::Error::SqliteFailure(f, _))
+                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                Error::UndoConflict
+            }
+            other => other,
+        })?;
+    }
+    Ok(())
+}
+
+fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
+    let Step {
+        table,
+        entity,
+        field,
+        old,
+        new,
+    } = step;
+    if is_counter(&table, &field) || (field != "*" && !tx.has_column(&table, &field)?) {
+        return Ok(());
+    }
+    // `expected`: what must be there now; `target`: what to leave there.
+    let (expected, target) = match dir {
+        Direction::Undo => (new, old),
+        Direction::Redo => (old, new),
+    };
+    let malformed = || Error::Validation(format!("malformed event on {table}.{field}"));
+    if field == "*" {
+        let current = tx.row_json(&table, entity)?;
+        if without_counter(&table, current) != without_counter(&table, expected) {
+            return Err(Error::UndoConflict);
+        }
+        match target {
+            Some(row) => {
+                let row = with_counter(tx, &table, entity, row)?;
+                tx.insert_json(&table, &row)
+            }
+            None => tx.delete_by_id(&table, entity).map(drop),
+        }
+    } else {
+        let current = tx
+            .row_json(&table, entity)?
+            .and_then(|mut row| row.get_mut(&field).map(Value::take));
+        if current.is_none() || current != expected {
+            return Err(Error::UndoConflict);
+        }
+        tx.update_field_json(&table, entity, &field, target.ok_or_else(malformed)?)
+    }
+}
+
+/// A whole row for comparison: a project's counter may have moved on legitimately.
+fn without_counter(table: &str, row: Option<Value>) -> Option<Value> {
+    row.map(|mut row| {
+        if let Some(obj) = row.as_object_mut() {
+            obj.retain(|k, _| !is_counter(table, k));
+        }
+        row
+    })
+}
+
+/// A project row about to be re-inserted gets the highest counter it ever had, so
+/// numbers handed out before the row was removed are not handed out again.
+fn with_counter(tx: &Tx<'_>, table: &str, entity: Id, mut row: Value) -> Result<Value> {
+    if table != "projects" {
+        return Ok(row);
+    }
+    let recorded: Option<i64> = tx.conn().query_row(
+        "SELECT MAX(CAST(new AS INTEGER)) FROM events
+         WHERE table_name = 'projects' AND entity_id = ?1 AND field = 'next_number'",
+        [entity],
+        |r| r.get(0),
+    )?;
+    if let (Some(recorded), Some(obj)) = (recorded, row.as_object_mut()) {
+        let own = obj.get("next_number").and_then(Value::as_i64).unwrap_or(1);
+        obj.insert("next_number".into(), Value::from(own.max(recorded)));
+    }
+    Ok(row)
+}
