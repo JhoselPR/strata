@@ -22,6 +22,28 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Ut
     DateTime::<Utc>::deserialize(d)
 }
 
+/// Same format for `Option<DateTime<Utc>>` (`None` ↔ null).
+pub(crate) mod option {
+    use super::*;
+    use serde::Deserialize;
+
+    pub(crate) fn serialize<S: Serializer>(
+        t: &Option<DateTime<Utc>>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        match t {
+            Some(t) => s.serialize_some(&format(t)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<DateTime<Utc>>, D::Error> {
+        Option::<DateTime<Utc>>::deserialize(d)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,6 +62,18 @@ mod tests {
         // Default chrono serde (AutoSi) would get this wrong: "…00Z" > "…00.500Z".
         let auto = |t: &DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::AutoSi, true);
         assert!(auto(&whole) > auto(&later));
+    }
+
+    #[test]
+    fn option_uses_stored_format() {
+        #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+        struct W(#[serde(with = "super::option")] Option<DateTime<Utc>>);
+        let t = now();
+        let json = serde_json::to_string(&W(Some(t))).unwrap();
+        assert_eq!(json, format!("\"{}\"", format(&t)));
+        assert_eq!(serde_json::from_str::<W>(&json).unwrap(), W(Some(t)));
+        assert_eq!(serde_json::to_string(&W(None)).unwrap(), "null");
+        assert_eq!(serde_json::from_str::<W>("null").unwrap(), W(None));
     }
 
     #[test]

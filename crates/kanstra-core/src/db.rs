@@ -9,6 +9,7 @@ use crate::{Error, Result};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_meta.sql"),
     include_str!("../migrations/0002_events_collections.sql"),
+    include_str!("../migrations/0003_projects_phases.sql"),
 ];
 
 /// Who is performing operations on the store.
@@ -55,6 +56,7 @@ impl Store {
             origin,
         };
         store.migrate()?;
+        crate::model::phase::seed_general(&mut store.conn)?;
         Ok(store)
     }
 

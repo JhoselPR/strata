@@ -24,7 +24,11 @@ pub trait Row: Serialize + DeserializeOwned {
 /// Tables `Tx` may touch, with the columns that hold JSON text.
 /// Only names from this list are ever interpolated into SQL.
 /// Each new `Row` table adds one entry.
-const TABLES: &[(&str, &[&str])] = &[("collections", &[])];
+const TABLES: &[(&str, &[&str])] = &[
+    ("collections", &[]),
+    ("projects", &["links", "facts", "theme"]),
+    ("phases", &["rules"]),
+];
 
 fn known_table(table: &str) -> Result<&'static str> {
     TABLES
@@ -429,6 +433,14 @@ mod tests {
     #[test]
     fn registry_agrees_with_row_types() {
         assert_eq!(Collection::JSON_COLUMNS, json_columns(Collection::TABLE));
+        assert_eq!(
+            crate::Project::JSON_COLUMNS,
+            json_columns(crate::Project::TABLE)
+        );
+        assert_eq!(
+            crate::Phase::JSON_COLUMNS,
+            json_columns(crate::Phase::TABLE)
+        );
     }
 
     #[test]

@@ -14,4 +14,6 @@ pub use error::{Error, Result};
 pub use history::Event;
 pub use id::Id;
 pub use model::collection::{Collection, CollectionPatch, NewCollection};
+pub use model::phase::{Phase, Scope};
+pub use model::project::{Fact, Link, NewProject, Project, ProjectPatch};
 pub use write::{Row, Tx};
