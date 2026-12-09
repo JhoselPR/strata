@@ -204,11 +204,22 @@ fn deleting_phase_removes_it_from_only_from() {
     store.delete_phase(ph[0].id, ph[1].id).unwrap();
     let after = store.phases(scope).unwrap();
     assert_eq!(after[1].rules.only_from, vec![ph[1].id]);
-    assert!(store
+    let rules_events: Vec<_> = store
         .history(ph[2].id)
         .unwrap()
-        .iter()
-        .any(|e| e.field == "rules"));
+        .into_iter()
+        .filter(|e| e.field == "rules")
+        .collect();
+    assert_eq!(rules_events.len(), 2, "set_phase_rules + delete_phase");
+    let newest = &rules_events[0];
+    assert_ne!(newest.group_id, rules_events[1].group_id);
+    assert_eq!(
+        newest.new.as_ref().unwrap()["only_from"],
+        serde_json::json!([ph[1].id.to_string()])
+    );
+    // same write (undo group) as the phase deletion itself
+    let deletion = store.history(ph[0].id).unwrap();
+    assert_eq!(deletion[0].group_id, newest.group_id);
 }
 
 #[test]
