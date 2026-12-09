@@ -1,5 +1,6 @@
 //! Kanstra core: local-first personal task manager library.
 
+mod backup;
 mod db;
 mod error;
 mod history;
@@ -15,6 +16,7 @@ mod ts;
 mod undo;
 mod write;
 
+pub use backup::prune_backups;
 pub use db::{Origin, Store};
 pub use error::{Error, Result};
 pub use history::Event;

@@ -6,7 +6,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use crate::{Error, Result};
 
 /// Ordered list of migrations. Adding one is a one-line change: append an `include_str!`.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_meta.sql"),
     include_str!("../migrations/0002_events_collections.sql"),
     include_str!("../migrations/0003_projects_phases.sql"),

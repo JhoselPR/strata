@@ -65,7 +65,12 @@ impl Store {
     }
 
     /// A setting plus its `settings` history event, so undo/redo replay it.
-    fn set_recorded_setting(&mut self, label: &str, key: &'static str, new: Value) -> Result<()> {
+    pub(crate) fn set_recorded_setting(
+        &mut self,
+        label: &str,
+        key: &'static str,
+        new: Value,
+    ) -> Result<()> {
         self.write(label, |tx| {
             let old: Option<Value> = tx.setting(key)?;
             if old.as_ref() == Some(&new) {
