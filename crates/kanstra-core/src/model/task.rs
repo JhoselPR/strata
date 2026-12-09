@@ -228,6 +228,53 @@ fn display_in_tx(tx: &Tx<'_>, task: &Task) -> Result<String> {
     Ok(format!("{key}-{}", task.number))
 }
 
+/// `create_task` inside a write; `title` is already trimmed and non-empty and the
+/// dates already validated.
+pub(crate) fn create_task_in(tx: &mut Tx<'_>, new: NewTask, title: String) -> Result<Task> {
+    ensure_scope(tx, new.scope)?;
+    ensure_writable(tx, new.scope)?;
+    let phase_id = match new.phase_id {
+        Some(id) => {
+            ensure_phase_in_scope(tx, id, new.scope)?;
+            id
+        }
+        None => tx
+            .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&new.scope.to_string()])?
+            .first()
+            .map(|p| p.id)
+            .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
+    };
+    validate_labels(tx, new.scope, &new.label_ids)?;
+    if let Some(id) = new.assignee_id {
+        tx.get::<Person>(id)?;
+    }
+    let sort = place(&column(tx, phase_id, None)?, None)?;
+    let number = take_number(tx, new.scope)?;
+    let now = ts::now();
+    let task = Task {
+        id: Id::new(),
+        scope: new.scope,
+        number,
+        title,
+        description_md: String::new(),
+        phase_id,
+        sort,
+        priority: new.priority,
+        label_ids: new.label_ids,
+        assignee_id: new.assignee_id,
+        start_date: new.start_date,
+        due_date: new.due_date,
+        pinned: false,
+        archived_at: None,
+        reminder: default_reminder(),
+        snoozed_until: None,
+        created_at: now,
+        updated_at: now,
+    };
+    tx.insert(&task)?;
+    Ok(task)
+}
+
 impl Store {
     /// Archives a task. Non-archived tasks that depend on it block this unless
     /// `force`; with `force` their dependencies stay as they are.
@@ -295,50 +342,7 @@ impl Store {
     pub fn create_task(&mut self, new: NewTask) -> Result<Task> {
         let title = non_empty("title", &new.title)?;
         validate_dates(new.start_date, new.due_date)?;
-        self.write("Crear tarea", |tx| {
-            ensure_scope(tx, new.scope)?;
-            ensure_writable(tx, new.scope)?;
-            let phase_id = match new.phase_id {
-                Some(id) => {
-                    ensure_phase_in_scope(tx, id, new.scope)?;
-                    id
-                }
-                None => tx
-                    .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&new.scope.to_string()])?
-                    .first()
-                    .map(|p| p.id)
-                    .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
-            };
-            validate_labels(tx, new.scope, &new.label_ids)?;
-            if let Some(id) = new.assignee_id {
-                tx.get::<Person>(id)?;
-            }
-            let sort = place(&column(tx, phase_id, None)?, None)?;
-            let number = take_number(tx, new.scope)?;
-            let now = ts::now();
-            let task = Task {
-                id: Id::new(),
-                scope: new.scope,
-                number,
-                title,
-                description_md: String::new(),
-                phase_id,
-                sort,
-                priority: new.priority,
-                label_ids: new.label_ids,
-                assignee_id: new.assignee_id,
-                start_date: new.start_date,
-                due_date: new.due_date,
-                pinned: false,
-                archived_at: None,
-                reminder: default_reminder(),
-                snoozed_until: None,
-                created_at: now,
-                updated_at: now,
-            };
-            tx.insert(&task)?;
-            Ok(task)
-        })
+        self.write("Crear tarea", |tx| create_task_in(tx, new, title))
     }
 
     pub fn update_task(&mut self, id: Id, patch: TaskPatch) -> Result<Task> {

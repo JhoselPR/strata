@@ -208,3 +208,45 @@ fn label_creation_is_one_undo_step_and_archived_is_refused() {
     let r = s.resolve_quick_add(Scope::Project(p.id), &q);
     assert!(matches!(r, Err(Error::Archived)));
 }
+
+#[test]
+fn quick_add_creates_task_and_labels_as_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let existing = s.create_label(Scope::General, "Bug", "#EF4444").unwrap();
+    let q = parse_quick_add("Revisar #bug #nueva !alta @zed ^hoy >nada", today());
+    let (task, unresolved) = s.quick_add(Scope::General, &q).unwrap();
+    assert_eq!(task.title, "Revisar");
+    assert_eq!(task.priority, Priority::High);
+    assert_eq!(task.due_date, Some(today()));
+    assert_eq!(unresolved, vec!["zed", "nada"]);
+    assert_eq!(task.phase_id, s.phases(Scope::General).unwrap()[0].id);
+    let labels = s.list_labels(Scope::General).unwrap();
+    assert_eq!(labels.len(), 2);
+    assert_eq!(task.label_ids.len(), 2);
+    assert_eq!(task.label_ids[0], existing.id);
+    assert_eq!(s.task(task.id).unwrap(), task);
+
+    // One ⌘Z removes the task and the label it created.
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Añadir tarea rápida"));
+    assert!(matches!(s.task(task.id), Err(Error::NotFound { .. })));
+    assert_eq!(
+        s.list_labels(Scope::General).unwrap(),
+        vec![existing.clone()]
+    );
+    // The next undo is the label created by hand.
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Crear etiqueta"));
+}
+
+#[test]
+fn quick_add_without_title_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let q = parse_quick_add("  #nueva !alta  ", today());
+    assert!(matches!(
+        s.quick_add(Scope::General, &q),
+        Err(Error::Validation(_))
+    ));
+    assert!(s.list_labels(Scope::General).unwrap().is_empty());
+    assert_eq!(s.undo().unwrap(), None);
+}
