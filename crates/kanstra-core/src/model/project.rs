@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::model::phase::default_phases;
-use crate::model::{non_empty, sort_at};
-use crate::{ts, Collection, Error, Id, Result, Row, Store};
+use crate::model::{ensure_writable, non_empty, sort_at};
+use crate::{ts, Collection, Error, Id, Result, Row, Scope, Store, Task};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Link {
@@ -64,6 +64,13 @@ pub struct ProjectPatch {
     pub description_md: Option<String>,
     pub links: Option<Vec<Link>>,
     pub facts: Option<Vec<Fact>>,
+}
+
+/// What the archive view shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Archived {
+    pub projects: Vec<Project>,
+    pub tasks: Vec<Task>,
 }
 
 /// Key reserved for the General space.
@@ -125,7 +132,7 @@ impl Store {
             .map(|n| non_empty("name", n))
             .transpose()?;
         self.write("Editar proyecto", |tx| {
-            tx.get::<Project>(id)?;
+            ensure_writable(tx, Scope::Project(id))?;
             let fields = [
                 ("name", name.map(Value::from)),
                 ("symbol", patch.symbol.map(Value::from)),
@@ -153,7 +160,7 @@ impl Store {
 
     pub fn set_project_pinned(&mut self, id: Id, pinned: bool) -> Result<Project> {
         self.write("Fijar proyecto", |tx| {
-            tx.get::<Project>(id)?;
+            ensure_writable(tx, Scope::Project(id))?;
             tx.update::<Project>(id, "pinned", json!(pinned))?;
             tx.get(id)
         })
@@ -162,7 +169,7 @@ impl Store {
     /// Moves a project to the end of another collection.
     pub fn move_project_to_collection(&mut self, id: Id, collection_id: Id) -> Result<Project> {
         self.write("Mover proyecto", |tx| {
-            tx.get::<Project>(id)?;
+            ensure_writable(tx, Scope::Project(id))?;
             tx.get::<Collection>(collection_id)?;
             let sorts: Vec<f64> = tx
                 .query::<Project>(
@@ -176,6 +183,40 @@ impl Store {
             tx.update::<Project>(id, "sort", json!(sort_at(&sorts, sorts.len())))?;
             tx.get(id)
         })
+    }
+
+    /// Archives a project: hidden from `list_projects(false)` and read-only until restored.
+    pub fn archive_project(&mut self, id: Id) -> Result<Project> {
+        self.write("Archivar proyecto", |tx| {
+            ensure_writable(tx, Scope::Project(id))?;
+            tx.update::<Project>(id, "archived_at", json!(ts::format(&ts::now())))?;
+            tx.get(id)
+        })
+    }
+
+    pub fn restore_project(&mut self, id: Id) -> Result<Project> {
+        self.write("Restaurar proyecto", |tx| {
+            tx.get::<Project>(id)?;
+            tx.update::<Project>(id, "archived_at", json!(null))?;
+            tx.get(id)
+        })
+    }
+
+    /// Archived projects (only when `project` is `None`) and individually archived
+    /// tasks (of `project` if given), newest archive first.
+    pub fn list_archived(&self, project: Option<Id>) -> Result<Archived> {
+        let projects = match project {
+            None => self.query("archived_at IS NOT NULL ORDER BY archived_at DESC, id", &[])?,
+            Some(_) => Vec::new(),
+        };
+        let tasks = match project {
+            None => self.query("archived_at IS NOT NULL ORDER BY archived_at DESC, id", &[])?,
+            Some(id) => self.query(
+                "archived_at IS NOT NULL AND scope = ?1 ORDER BY archived_at DESC, id",
+                &[&id.to_string()],
+            )?,
+        };
+        Ok(Archived { projects, tasks })
     }
 
     /// Pinned projects first, then by `sort`.

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::model::{non_empty, sort_at};
+use crate::model::{non_empty, sort_at, writable_task};
 use crate::{Error, Id, Person, Phase, Result, Row, Store, Task, Tx};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,7 +104,7 @@ impl Store {
             other => other,
         };
         self.write("Añadir dependencia", |tx| {
-            let task = tx.get::<Task>(task_id)?;
+            let task = writable_task(tx, task_id)?;
             let mut dep = Dependency {
                 id: Id::new(),
                 task_id,
@@ -155,7 +155,9 @@ impl Store {
     /// resolve by their target's phase, so they are refused with `Validation`.
     pub fn set_dependency_resolved(&mut self, id: Id, resolved: bool) -> Result<Dependency> {
         self.write("Resolver dependencia", |tx| {
-            if tx.get::<Dependency>(id)?.kind == DependencyKind::Task {
+            let dep = tx.get::<Dependency>(id)?;
+            writable_task(tx, dep.task_id)?;
+            if dep.kind == DependencyKind::Task {
                 return Err(Error::Validation(
                     "a task dependency resolves when its target is done".into(),
                 ));
@@ -166,7 +168,10 @@ impl Store {
     }
 
     pub fn remove_dependency(&mut self, id: Id) -> Result<()> {
-        self.write("Quitar dependencia", |tx| tx.delete::<Dependency>(id))
+        self.write("Quitar dependencia", |tx| {
+            writable_task(tx, tx.get::<Dependency>(id)?.task_id)?;
+            tx.delete::<Dependency>(id)
+        })
     }
 
     /// The task's dependencies in order, with computed `resolved` and `label`.

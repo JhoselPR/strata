@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{non_empty, validate_color};
+use crate::model::{ensure_writable, non_empty, validate_color};
 use crate::text::normalize;
 use crate::{Error, Id, Project, Result, Row, Scope, Store, Tx};
 
@@ -49,6 +49,7 @@ impl Store {
         validate_color(color)?;
         self.write("Crear etiqueta", |tx| {
             ensure_scope(tx, scope)?;
+            ensure_writable(tx, scope)?;
             ensure_unique(tx, scope, &name, None)?;
             let label = Label {
                 id: Id::new(),
@@ -73,6 +74,7 @@ impl Store {
         }
         self.write("Editar etiqueta", |tx| {
             let label = tx.get::<Label>(id)?;
+            ensure_writable(tx, label.scope)?;
             if let Some(name) = name {
                 ensure_unique(tx, label.scope, &name, Some(id))?;
                 tx.update::<Label>(id, "name", Value::from(name))?;

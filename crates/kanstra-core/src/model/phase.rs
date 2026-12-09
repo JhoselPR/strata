@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::model::label::ensure_scope;
 use crate::model::task::Task;
-use crate::model::{non_empty, sort_at, validate_color};
+use crate::model::{ensure_writable, non_empty, sort_at, validate_color};
 use crate::text::normalize;
 use crate::{Error, Id, PhaseRules, Result, Row, Store, Tx};
 
@@ -156,6 +156,7 @@ impl Store {
         validate_color(color)?;
         self.write("Crear fase", |tx| {
             ensure_scope(tx, scope)?;
+            ensure_writable(tx, scope)?;
             ensure_unique(tx, scope, &name, None)?;
             let sorts: Vec<f64> = tx
                 .query::<Phase>(&format!("scope = ?1 {ORDER}"), &[&scope.to_string()])?
@@ -188,6 +189,7 @@ impl Store {
         }
         self.write("Editar fase", |tx| {
             let phase = tx.get::<Phase>(id)?;
+            ensure_writable(tx, phase.scope)?;
             if let Some(name) = &name {
                 ensure_unique(tx, phase.scope, name, Some(id))?;
             }
@@ -210,6 +212,7 @@ impl Store {
     pub fn reorder_phase(&mut self, id: Id, index: usize) -> Result<()> {
         self.write("Reordenar fase", |tx| {
             let phase = tx.get::<Phase>(id)?;
+            ensure_writable(tx, phase.scope)?;
             let sorts: Vec<f64> = tx
                 .query::<Phase>(
                     &format!("scope = ?1 AND id != ?2 {ORDER}"),
@@ -227,6 +230,7 @@ impl Store {
     pub fn delete_phase(&mut self, id: Id, move_tasks_to: Id) -> Result<()> {
         self.write("Eliminar fase", |tx| {
             let phase = tx.get::<Phase>(id)?;
+            ensure_writable(tx, phase.scope)?;
             let target = tx.get::<Phase>(move_tasks_to)?;
             if target.id == phase.id {
                 return Err(Error::Validation(
@@ -276,6 +280,7 @@ impl Store {
         }
         self.write("Reglas de fase", |tx| {
             let phase = tx.get::<Phase>(id)?;
+            ensure_writable(tx, phase.scope)?;
             for from in &rules.only_from {
                 if *from == id {
                     return Err(Error::Validation(

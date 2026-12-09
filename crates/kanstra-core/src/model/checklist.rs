@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::model::{non_empty, sort_at};
-use crate::{Id, Result, Row, Store, Task, Tx};
+use crate::model::{non_empty, sort_at, writable_task};
+use crate::{Id, Result, Row, Store, Tx};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChecklistItem {
@@ -38,7 +38,7 @@ impl Store {
     pub fn add_checklist_item(&mut self, task_id: Id, text: &str) -> Result<ChecklistItem> {
         let text = non_empty("text", text)?;
         self.write("Añadir elemento de checklist", |tx| {
-            tx.get::<Task>(task_id)?;
+            writable_task(tx, task_id)?;
             let sort = sort_at(&sorts(tx, task_id, None)?, usize::MAX);
             let item = ChecklistItem {
                 id: Id::new(),
@@ -54,6 +54,7 @@ impl Store {
 
     pub fn set_checklist_done(&mut self, id: Id, done: bool) -> Result<ChecklistItem> {
         self.write("Marcar elemento de checklist", |tx| {
+            writable_task(tx, tx.get::<ChecklistItem>(id)?.task_id)?;
             tx.update::<ChecklistItem>(id, "done", json!(done))?;
             tx.get(id)
         })
@@ -62,6 +63,7 @@ impl Store {
     pub fn update_checklist_text(&mut self, id: Id, text: &str) -> Result<ChecklistItem> {
         let text = non_empty("text", text)?;
         self.write("Editar elemento de checklist", |tx| {
+            writable_task(tx, tx.get::<ChecklistItem>(id)?.task_id)?;
             tx.update::<ChecklistItem>(id, "text", json!(text))?;
             tx.get(id)
         })
@@ -69,6 +71,7 @@ impl Store {
 
     pub fn remove_checklist_item(&mut self, id: Id) -> Result<()> {
         self.write("Quitar elemento de checklist", |tx| {
+            writable_task(tx, tx.get::<ChecklistItem>(id)?.task_id)?;
             tx.delete::<ChecklistItem>(id)
         })
     }
@@ -77,6 +80,7 @@ impl Store {
     pub fn reorder_checklist_item(&mut self, id: Id, index: usize) -> Result<ChecklistItem> {
         self.write("Reordenar checklist", |tx| {
             let item = tx.get::<ChecklistItem>(id)?;
+            writable_task(tx, item.task_id)?;
             let sort = sort_at(&sorts(tx, item.task_id, Some(id))?, index);
             tx.update::<ChecklistItem>(id, "sort", json!(sort))?;
             tx.get(id)

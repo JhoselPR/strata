@@ -4,10 +4,11 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 
+use crate::model::checklist::ChecklistItem;
 use crate::model::dependency;
 use crate::model::label::{ensure_scope, Label};
 use crate::model::person::Person;
-use crate::model::{non_empty, sort_at};
+use crate::model::{ensure_writable, non_empty, sort_at, writable_task};
 use crate::rules;
 use crate::text::normalize;
 use crate::{ts, Error, Id, Phase, Project, Result, Row, Scope, Store, Tx};
@@ -218,13 +219,85 @@ fn externalize(tx: &mut Tx<'_>, dep_id: Id, text: String) -> Result<()> {
     Ok(())
 }
 
+/// `"CX-14"` / `"GEN-3"`, read inside a write.
+fn display_in_tx(tx: &Tx<'_>, task: &Task) -> Result<String> {
+    let key = match task.scope {
+        Scope::General => GENERAL_KEY.to_owned(),
+        Scope::Project(p) => tx.get::<Project>(p)?.key,
+    };
+    Ok(format!("{key}-{}", task.number))
+}
+
 impl Store {
+    /// Archives a task. Non-archived tasks that depend on it block this unless
+    /// `force`; with `force` their dependencies stay as they are.
+    pub fn archive_task(&mut self, id: Id, force: bool) -> Result<Task> {
+        self.write("Archivar tarea", |tx| {
+            let task = writable_task(tx, id)?;
+            if task.archived_at.is_some() {
+                return Ok(task);
+            }
+            if !force {
+                let mut dependents: Vec<Id> = Vec::new();
+                for d in tx.query::<dependency::Dependency>(
+                    "kind = 'task' AND target_task_id = ?1 ORDER BY sort, id",
+                    &[&id],
+                )? {
+                    if tx.get::<Task>(d.task_id)?.archived_at.is_none()
+                        && !dependents.contains(&d.task_id)
+                    {
+                        dependents.push(d.task_id);
+                    }
+                }
+                if !dependents.is_empty() {
+                    return Err(Error::HasDependents(dependents));
+                }
+            }
+            tx.update::<Task>(id, "archived_at", json!(ts::format(&ts::now())))?;
+            touch(tx, &task)
+        })
+    }
+
+    pub fn restore_task(&mut self, id: Id) -> Result<Task> {
+        self.write("Restaurar tarea", |tx| {
+            let task = writable_task(tx, id)?;
+            tx.update::<Task>(id, "archived_at", json!(null))?;
+            touch(tx, &task)
+        })
+    }
+
+    /// Permanently deletes an archived task with its checklist and its own
+    /// dependencies. Other tasks' dependencies on it become External
+    /// (`"{display id} {title}"`). Its number is never reused.
+    pub fn delete_task_permanently(&mut self, id: Id) -> Result<()> {
+        self.write("Eliminar tarea", |tx| {
+            let task = writable_task(tx, id)?;
+            if task.archived_at.is_none() {
+                return Err(Error::NotArchived);
+            }
+            let text = format!("{} {}", display_in_tx(tx, &task)?, task.title);
+            let incoming = tx
+                .query::<dependency::Dependency>("kind = 'task' AND target_task_id = ?1", &[&id])?;
+            for d in incoming {
+                externalize(tx, d.id, text.clone())?;
+            }
+            for d in tx.query::<dependency::Dependency>("task_id = ?1", &[&id])? {
+                tx.delete::<dependency::Dependency>(d.id)?;
+            }
+            for item in tx.query::<ChecklistItem>("task_id = ?1", &[&id])? {
+                tx.delete::<ChecklistItem>(item.id)?;
+            }
+            tx.delete::<Task>(id)
+        })
+    }
+
     /// Creates a task in `phase_id` (default: the scope's first phase), at the end of its column.
     pub fn create_task(&mut self, new: NewTask) -> Result<Task> {
         let title = non_empty("title", &new.title)?;
         validate_dates(new.start_date, new.due_date)?;
         self.write("Crear tarea", |tx| {
             ensure_scope(tx, new.scope)?;
+            ensure_writable(tx, new.scope)?;
             let phase_id = match new.phase_id {
                 Some(id) => {
                     ensure_phase_in_scope(tx, id, new.scope)?;
@@ -275,7 +348,7 @@ impl Store {
             .map(|t| non_empty("title", t))
             .transpose()?;
         self.write("Editar tarea", |tx| {
-            let before = tx.get::<Task>(id)?;
+            let before = writable_task(tx, id)?;
             validate_dates(
                 patch.start_date.unwrap_or(before.start_date),
                 patch.due_date.unwrap_or(before.due_date),
@@ -357,7 +430,8 @@ impl Store {
         phase_id: Option<Id>,
     ) -> Result<Task> {
         self.write("Mover tarea a otro ámbito", |tx| {
-            let before = tx.get::<Task>(id)?;
+            let before = writable_task(tx, id)?;
+            ensure_writable(tx, target)?;
             if before.scope == target {
                 return Err(Error::Validation("task is already in that scope".into()));
             }
@@ -454,7 +528,7 @@ impl Store {
     /// anyway and records a `rule_override` event.
     pub fn move_task(&mut self, id: Id, to: MoveTo, force: bool) -> Result<Task> {
         self.write("Mover tarea", |tx| {
-            let before = tx.get::<Task>(id)?;
+            let before = writable_task(tx, id)?;
             ensure_phase_in_scope(tx, to.phase_id, before.scope)?;
             if to.before == Some(id) {
                 return Err(Error::Validation("a task cannot go before itself".into()));

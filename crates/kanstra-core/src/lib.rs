@@ -20,7 +20,7 @@ pub use model::dependency::{Dependency, DependencyKind, DependencyView, NewDepen
 pub use model::label::Label;
 pub use model::person::Person;
 pub use model::phase::{Phase, PhasePatch, Scope};
-pub use model::project::{Fact, Link, NewProject, Project, ProjectPatch};
+pub use model::project::{Archived, Fact, Link, NewProject, Project, ProjectPatch};
 pub use model::task::{MoveTo, NewTask, Priority, ReminderSetting, Task, TaskPatch};
 pub use rules::{PhaseRules, RequiredField, Violation};
 pub use write::{Row, Tx};

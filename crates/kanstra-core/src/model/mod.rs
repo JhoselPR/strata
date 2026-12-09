@@ -9,7 +9,25 @@ pub mod phase;
 pub mod project;
 pub mod task;
 
-use crate::{Error, Result};
+use crate::{Error, Id, Project, Result, Scope, Task, Tx};
+
+/// Fails with `Archived` if `scope` is a project that is archived. Every mutation
+/// that touches a project or anything inside it calls this first.
+pub(crate) fn ensure_writable(tx: &Tx<'_>, scope: Scope) -> Result<()> {
+    if let Scope::Project(id) = scope {
+        if tx.get::<Project>(id)?.archived_at.is_some() {
+            return Err(Error::Archived);
+        }
+    }
+    Ok(())
+}
+
+/// Reads the task and checks that its scope is writable.
+pub(crate) fn writable_task(tx: &Tx<'_>, task_id: Id) -> Result<Task> {
+    let task = tx.get::<Task>(task_id)?;
+    ensure_writable(tx, task.scope)?;
+    Ok(task)
+}
 
 /// Trims `value`; an empty result is a validation error naming `field`.
 pub(crate) fn non_empty(field: &str, value: &str) -> Result<String> {

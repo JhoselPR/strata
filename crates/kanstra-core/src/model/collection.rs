@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{non_empty, sort_at, validate_color};
-use crate::{ts, Id, Result, Row, Store};
+use crate::{ts, Error, Id, Project, Result, Row, Store};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Collection {
@@ -88,6 +88,39 @@ impl Store {
                 }
             }
             tx.get(id)
+        })
+    }
+
+    /// Deletes a collection. If it holds projects (archived included) they go to the
+    /// end of `move_projects_to`, which is then required.
+    pub fn delete_collection(&mut self, id: Id, move_projects_to: Option<Id>) -> Result<()> {
+        if move_projects_to == Some(id) {
+            return Err(Error::Validation(
+                "cannot move projects to the collection being deleted".into(),
+            ));
+        }
+        self.write("Eliminar colección", |tx| {
+            tx.get::<Collection>(id)?;
+            let target = move_projects_to
+                .map(|t| tx.get::<Collection>(t))
+                .transpose()?;
+            let projects = tx.query::<Project>("collection_id = ?1 ORDER BY sort, id", &[&id])?;
+            if !projects.is_empty() {
+                let target = target.ok_or(Error::CollectionNotEmpty)?;
+                let mut last = tx
+                    .query::<Project>(
+                        "collection_id = ?1 ORDER BY sort DESC, id DESC LIMIT 1",
+                        &[&target.id],
+                    )?
+                    .first()
+                    .map_or(0.0, |p| p.sort);
+                for p in projects {
+                    last += 1.0;
+                    tx.update::<Project>(p.id, "collection_id", json!(target.id))?;
+                    tx.update::<Project>(p.id, "sort", json!(last))?;
+                }
+            }
+            tx.delete::<Collection>(id)
         })
     }
 
