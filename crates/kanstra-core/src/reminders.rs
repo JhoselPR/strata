@@ -5,8 +5,9 @@ use chrono::{Duration, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::model::task::move_task_in;
 use crate::queries::ACTIVE_SCOPE;
-use crate::{Error, Id, MoveTo, Result, Store, Task};
+use crate::{Error, Id, MoveTo, Phase, Result, Store, Task};
 
 const HOUR_KEY: &str = "reminder_hour";
 const DEFAULT_KEY: &str = "default_reminder";
@@ -150,22 +151,77 @@ impl Store {
     /// Moves the task to its scope's first `done` phase (end of column) with the
     /// same rules as `move_task`. A task already in a done phase is returned as is.
     pub fn complete_task(&mut self, id: Id, force: bool) -> Result<Task> {
-        let task = self.task(id)?;
-        let phases = self.phases(task.scope)?;
-        if phases.iter().any(|p| p.done && p.id == task.phase_id) {
-            return Ok(task);
-        }
-        let target = phases
-            .iter()
-            .find(|p| p.done)
-            .ok_or_else(|| Error::Validation("scope has no done phase".into()))?;
-        self.move_task(
-            id,
-            MoveTo {
+        #[cfg(test)]
+        tests::before_write();
+        // The check, the choice of phase and the move share one write, so another
+        // process cannot complete or move the task in between.
+        self.write("Completar tarea", |tx| {
+            let task = tx.get::<Task>(id)?;
+            let phases =
+                tx.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&task.scope.to_string()])?;
+            if phases.iter().any(|p| p.done && p.id == task.phase_id) {
+                return Ok(task);
+            }
+            let target = phases
+                .iter()
+                .find(|p| p.done)
+                .ok_or_else(|| Error::Validation("scope has no done phase".into()))?;
+            let to = MoveTo {
                 phase_id: target.id,
                 before: None,
-            },
-            force,
-        )
+            };
+            move_task_in(tx, id, to, force)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NewTask, Origin, Scope};
+
+    thread_local! {
+        static BEFORE_WRITE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            std::cell::RefCell::new(None);
+    }
+
+    /// Test seam: runs (once) the closure set by a test before complete_task writes.
+    pub(super) fn before_write() {
+        if let Some(f) = BEFORE_WRITE.with(|h| h.borrow_mut().take()) {
+            f();
+        }
+    }
+
+    /// Another process completing the task meanwhile: the check and the move
+    /// happen in one write, so the task is returned as it is and nothing is written.
+    #[test]
+    fn complete_task_checks_inside_its_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut user = Store::open(dir.path(), Origin::User).unwrap();
+        let mut mcp = Store::open(dir.path(), Origin::Mcp).unwrap();
+        let done = mcp.phases(Scope::General).unwrap()[2].id;
+        let new = |title: &str, phase_id| NewTask {
+            title: title.into(),
+            phase_id,
+            ..Default::default()
+        };
+        let t = mcp.create_task(new("t", None)).unwrap();
+        let other = mcp.create_task(new("hecha", Some(done))).unwrap();
+        let path = dir.path().to_path_buf();
+        BEFORE_WRITE.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let mut mcp = Store::open(&path, Origin::Mcp).unwrap();
+                let to = MoveTo {
+                    phase_id: done,
+                    before: Some(other.id),
+                };
+                mcp.move_task(t.id, to, false).unwrap();
+            }))
+        });
+        let completed = user.complete_task(t.id, false).unwrap();
+        let by_mcp = user.task(t.id).unwrap();
+        assert_eq!(completed, by_mcp);
+        assert!(by_mcp.sort < other.sort, "MCP's place kept");
+        assert_eq!(user.undo().unwrap(), None, "the user wrote nothing");
     }
 }

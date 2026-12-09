@@ -523,51 +523,54 @@ impl Store {
     /// are checked: violations fail with `RuleViolation` unless `force`, which moves
     /// anyway and records a `rule_override` event.
     pub fn move_task(&mut self, id: Id, to: MoveTo, force: bool) -> Result<Task> {
-        self.write("Mover tarea", |tx| {
-            let before = writable_task(tx, id)?;
-            ensure_phase_in_scope(tx, to.phase_id, before.scope)?;
-            if to.before == Some(id) {
-                return Err(Error::Validation("a task cannot go before itself".into()));
-            }
-            let violations = if to.phase_id == before.phase_id {
-                Vec::new()
-            } else {
-                let target = tx.get::<Phase>(to.phase_id)?;
-                let phases: Vec<(Id, String)> = tx
-                    .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&before.scope.to_string()])?
-                    .into_iter()
-                    .map(|p| (p.id, p.name))
-                    .collect();
-                let others = tx
-                    .query::<Task>(
-                        "phase_id = ?1 AND archived_at IS NULL AND id != ?2",
-                        &[&to.phase_id, &id],
-                    )?
-                    .len();
-                let pending = if target.rules.block_pending_deps {
-                    dependency::pending_in_tx(tx, id)?
-                } else {
-                    0
-                };
-                rules::evaluate(
-                    &target.rules,
-                    &before,
-                    before.phase_id,
-                    &phases,
-                    others,
-                    pending,
-                )
-            };
-            if !violations.is_empty() && !force {
-                return Err(Error::RuleViolation(violations));
-            }
-            let sort = place(&column(tx, to.phase_id, Some(id))?, to.before)?;
-            if !violations.is_empty() {
-                tx.record("tasks", id, "rule_override", json!(null), json!(violations))?;
-            }
-            tx.update::<Task>(id, "phase_id", json!(to.phase_id))?;
-            tx.update::<Task>(id, "sort", json!(sort))?;
-            touch(tx, &before)
-        })
+        self.write("Mover tarea", |tx| move_task_in(tx, id, to, force))
     }
+}
+
+/// `move_task` inside the caller's write.
+pub(crate) fn move_task_in(tx: &mut Tx<'_>, id: Id, to: MoveTo, force: bool) -> Result<Task> {
+    let before = writable_task(tx, id)?;
+    ensure_phase_in_scope(tx, to.phase_id, before.scope)?;
+    if to.before == Some(id) {
+        return Err(Error::Validation("a task cannot go before itself".into()));
+    }
+    let violations = if to.phase_id == before.phase_id {
+        Vec::new()
+    } else {
+        let target = tx.get::<Phase>(to.phase_id)?;
+        let phases: Vec<(Id, String)> = tx
+            .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&before.scope.to_string()])?
+            .into_iter()
+            .map(|p| (p.id, p.name))
+            .collect();
+        let others = tx
+            .query::<Task>(
+                "phase_id = ?1 AND archived_at IS NULL AND id != ?2",
+                &[&to.phase_id, &id],
+            )?
+            .len();
+        let pending = if target.rules.block_pending_deps {
+            dependency::pending_in_tx(tx, id)?
+        } else {
+            0
+        };
+        rules::evaluate(
+            &target.rules,
+            &before,
+            before.phase_id,
+            &phases,
+            others,
+            pending,
+        )
+    };
+    if !violations.is_empty() && !force {
+        return Err(Error::RuleViolation(violations));
+    }
+    let sort = place(&column(tx, to.phase_id, Some(id))?, to.before)?;
+    if !violations.is_empty() {
+        tx.record("tasks", id, "rule_override", json!(null), json!(violations))?;
+    }
+    tx.update::<Task>(id, "phase_id", json!(to.phase_id))?;
+    tx.update::<Task>(id, "sort", json!(sort))?;
+    touch(tx, &before)
 }
