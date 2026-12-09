@@ -62,6 +62,41 @@ fn ui_state_roundtrip() {
     let mut store = open(&dir);
     assert_eq!(store.get_ui_state("k").unwrap(), None);
     store.set_ui_state("k", r#"{"a":1}"#).unwrap();
-    assert_eq!(store.get_ui_state("k").unwrap().as_deref(), Some(r#"{"a":1}"#));
+    assert_eq!(
+        store.get_ui_state("k").unwrap().as_deref(),
+        Some(r#"{"a":1}"#)
+    );
     assert_eq!(store.data_dir(), dir.path());
+}
+
+#[test]
+fn open_sets_connection_pragmas() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    assert_eq!(store.pragma_i64("foreign_keys"), 1);
+    assert_eq!(store.pragma_i64("busy_timeout"), 5000);
+    assert_eq!(store.pragma_i64("synchronous"), 1);
+}
+
+#[test]
+fn concurrent_open_on_fresh_dir_migrates_once() {
+    for _ in 0..20 {
+        let dir = tempfile::tempdir().unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let path = dir.path().to_path_buf();
+                let b = barrier.clone();
+                std::thread::spawn(move || {
+                    b.wait();
+                    Store::open(&path, Origin::Mcp)
+                        .unwrap()
+                        .schema_version()
+                        .unwrap()
+                })
+            })
+            .collect();
+        let versions: Vec<u32> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        assert!(versions.iter().all(|v| *v == versions[0] && *v >= 1));
+    }
 }

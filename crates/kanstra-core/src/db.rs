@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::{Error, Result};
@@ -27,7 +27,7 @@ impl Store {
         std::fs::create_dir_all(data_dir.join("attachments"))?;
         let conn = Connection::open(data_dir.join("kanstra.db"))?;
         conn.busy_timeout(std::time::Duration::from_millis(5000))?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        enable_wal(&conn)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         let mut store = Store {
@@ -40,16 +40,20 @@ impl Store {
     }
 
     fn migrate(&mut self) -> Result<()> {
-        let current = self.schema_version()? as usize;
-        if current > MIGRATIONS.len() {
-            return Err(Error::UnsupportedFormat(current as u32));
+        // IMMEDIATE takes the write lock up front, so a concurrent process
+        // (app + MCP server) waits on busy_timeout and then sees the new version.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current as usize > MIGRATIONS.len() {
+            return Err(Error::UnsupportedFormat(current));
         }
-        for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-            let tx = self.conn.transaction()?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
             tx.execute_batch(sql)?;
             tx.pragma_update(None, "user_version", i as u32 + 1)?;
-            tx.commit()?;
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -57,6 +61,14 @@ impl Store {
         Ok(self
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    }
+
+    /// Reads an integer connection pragma; for tests only (pragmas are per-connection).
+    #[doc(hidden)]
+    pub fn pragma_i64(&self, name: &str) -> i64 {
+        self.conn
+            .query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))
+            .expect("pragma readable")
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -100,5 +112,22 @@ impl Store {
             params![key, json],
         )?;
         Ok(())
+    }
+}
+
+/// Switching to WAL needs a lock that SQLite may refuse immediately (without
+/// consulting busy_timeout) when another process is opening the same fresh file.
+fn enable_wal(conn: &Connection) -> Result<()> {
+    let mut attempts = 0;
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy && attempts < 50 =>
+            {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => return Ok(other?),
+        }
     }
 }
