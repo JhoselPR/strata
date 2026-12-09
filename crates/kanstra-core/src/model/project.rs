@@ -77,7 +77,7 @@ pub struct Archived {
 const RESERVED_KEY: &str = "GEN";
 
 /// 2–4 ASCII letters; returned uppercase. `GEN` is reserved.
-fn validate_key(key: &str) -> Result<String> {
+pub(crate) fn validate_key(key: &str) -> Result<String> {
     let key = key.trim().to_ascii_uppercase();
     let letters = key.chars().all(|c| c.is_ascii_uppercase());
     if !(2..=4).contains(&key.len()) || !letters || key == RESERVED_KEY {

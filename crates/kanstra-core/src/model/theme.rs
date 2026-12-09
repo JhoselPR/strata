@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::model::{ensure_writable, validate_color};
-use crate::{Error, Id, Project, Result, Scope, Store};
+use crate::{Error, Id, Project, Result, Scope, Store, Tx};
 
-const GENERAL_KEY: &str = "theme.general";
+pub(crate) const GENERAL_KEY: &str = "theme.general";
 /// Entity id of the history event recorded for General's theme (it has no row).
 const GENERAL_MARKER: &str = "00000000-0000-0000-0000-000000000000";
 
@@ -53,24 +53,49 @@ impl Default for Theme {
     }
 }
 
+/// Checks everything but whether a background image exists.
+pub(crate) fn check_theme_values(theme: &Theme) -> Result<()> {
+    if !(1..=3).contains(&theme.colors.len()) {
+        return Err(Error::Validation("theme needs 1 to 3 colors".into()));
+    }
+    theme.colors.iter().try_for_each(|c| validate_color(c))?;
+    for (name, v) in [("grain", theme.grain), ("intensity", theme.intensity)] {
+        if !(0.0..=1.0).contains(&v) {
+            return Err(Error::Validation(format!("{name} must be within 0..=1")));
+        }
+    }
+    if let Background::Color(c) = &theme.background {
+        validate_color(c)?;
+    }
+    Ok(())
+}
+
+/// General's stored theme, read inside a write.
+pub(crate) fn general_theme_in(tx: &Tx<'_>) -> Result<Option<Value>> {
+    tx.setting(GENERAL_KEY)
+}
+
+/// Sets General's theme setting plus the `settings` history event that undo/redo
+/// replay. Does nothing if the stored value is already `theme`.
+pub(crate) fn set_general_theme_in(tx: &mut Tx<'_>, theme: &Theme) -> Result<()> {
+    // As stored (f32 text round-trips to a different f64), so
+    // the event matches what a later read sees.
+    let new: Value = serde_json::from_str(&serde_json::to_string(theme)?)?;
+    let old = general_theme_in(tx)?;
+    if old.as_ref() == Some(&new) {
+        return Ok(());
+    }
+    tx.set_setting(GENERAL_KEY, &new)?;
+    let marker: Id = GENERAL_MARKER.parse().expect("valid uuid");
+    tx.record("settings", marker, GENERAL_KEY, json!(old), new)
+}
+
 impl Store {
     fn validate_theme(&self, theme: &Theme) -> Result<()> {
-        if !(1..=3).contains(&theme.colors.len()) {
-            return Err(Error::Validation("theme needs 1 to 3 colors".into()));
-        }
-        theme.colors.iter().try_for_each(|c| validate_color(c))?;
-        for (name, v) in [("grain", theme.grain), ("intensity", theme.intensity)] {
-            if !(0.0..=1.0).contains(&v) {
-                return Err(Error::Validation(format!("{name} must be within 0..=1")));
-            }
-        }
-        match &theme.background {
-            Background::None => {}
-            Background::Color(c) => validate_color(c)?,
-            Background::Image(rel) => {
-                if !self.attachment_path(rel)?.is_file() {
-                    return Err(Error::Validation(format!("attachment not found: {rel}")));
-                }
+        check_theme_values(theme)?;
+        if let Background::Image(rel) = &theme.background {
+            if !self.attachment_path(rel)?.is_file() {
+                return Err(Error::Validation(format!("attachment not found: {rel}")));
             }
         }
         Ok(())
@@ -84,18 +109,7 @@ impl Store {
             ensure_writable(tx, scope)?;
             match scope {
                 Scope::Project(id) => tx.update::<Project>(id, "theme", json!(theme)),
-                Scope::General => {
-                    // As stored (f32 text round-trips to a different f64), so
-                    // the event matches what a later read sees.
-                    let new: Value = serde_json::from_str(&serde_json::to_string(&theme)?)?;
-                    let old: Option<Value> = tx.setting(GENERAL_KEY)?;
-                    if old.as_ref() == Some(&new) {
-                        return Ok(());
-                    }
-                    tx.set_setting(GENERAL_KEY, &new)?;
-                    let marker: Id = GENERAL_MARKER.parse().expect("valid uuid");
-                    tx.record("settings", marker, GENERAL_KEY, json!(old), new)
-                }
+                Scope::General => set_general_theme_in(tx, &theme),
             }
         })
     }

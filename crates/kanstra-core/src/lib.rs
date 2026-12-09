@@ -3,6 +3,7 @@
 mod backup;
 mod db;
 mod error;
+mod export;
 mod history;
 mod id;
 mod model;
@@ -19,6 +20,7 @@ mod write;
 pub use backup::{fail_restore_at_step_for_tests, prune_backups};
 pub use db::{Origin, Store};
 pub use error::{Error, Result};
+pub use export::{ExportScope, ImportReport};
 pub use history::Event;
 pub use id::Id;
 pub use model::checklist::ChecklistItem;

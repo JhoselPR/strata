@@ -144,8 +144,21 @@ impl Store {
 /// Task ids written as `[[ABC-12]]` (2-4 letters, dash, digits), in order of
 /// appearance, as written; repeats are listed once.
 pub fn extract_task_links(md: &str) -> Vec<String> {
-    let b = md.as_bytes();
     let mut out: Vec<String> = Vec::new();
+    for span in task_link_spans(md) {
+        let id = &md[span];
+        if !out.iter().any(|x| x == id) {
+            out.push(id.to_owned());
+        }
+    }
+    out
+}
+
+/// Byte ranges of every `ABC-12` written inside `[[...]]` (brackets excluded),
+/// in order, repeats included.
+pub(crate) fn task_link_spans(md: &str) -> Vec<std::ops::Range<usize>> {
+    let b = md.as_bytes();
+    let mut out = Vec::new();
     let mut i = 0;
     while i + 1 < b.len() {
         if b[i] == b'[' && b[i + 1] == b'[' {
@@ -162,10 +175,7 @@ pub fn extract_task_links(md: &str) -> Vec<String> {
                     k += 1;
                 }
                 if k > digits && b[k..].starts_with(b"]]") {
-                    let id = &md[start..k];
-                    if !out.iter().any(|x| x == id) {
-                        out.push(id.to_owned());
-                    }
+                    out.push(start..k);
                     i = k + 2;
                     continue;
                 }

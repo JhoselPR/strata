@@ -14,8 +14,8 @@ use crate::text::normalize;
 use crate::{ts, Error, Id, Phase, Project, Result, Row, Scope, Store, Tx};
 
 /// Prefix of General's display ids.
-const GENERAL_KEY: &str = "GEN";
-const GENERAL_COUNTER: &str = "general_next_number";
+pub(crate) const GENERAL_KEY: &str = "GEN";
+pub(crate) const GENERAL_COUNTER: &str = "general_next_number";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Priority {
