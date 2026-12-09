@@ -537,8 +537,30 @@ fn free_key(key: &str, taken: &HashSet<String>) -> Result<String> {
         .ok_or_else(|| invalid(format!("no free key for project {key}")))
 }
 
-/// Rewrites `[[KEY-n]]` links found in `map` (keyed by uppercase key and number).
-fn rewrite_links(md: &str, map: &HashMap<(String, u32), String>) -> String {
+/// How imported links are re-pointed: imported projects' keys map to their new
+/// key for every number; General's numbers map one by one.
+#[derive(Debug, Default)]
+struct LinkMap {
+    /// Old (uppercase) key of each imported project → its key in this store.
+    keys: HashMap<String, String>,
+    /// General number in the file → its new General number.
+    general: HashMap<u32, u32>,
+}
+
+impl LinkMap {
+    fn new_id(&self, key: &str, number: u32) -> Option<String> {
+        let key = key.to_ascii_uppercase();
+        if key == GENERAL_KEY {
+            let n = self.general.get(&number)?;
+            return Some(format!("{GENERAL_KEY}-{n}"));
+        }
+        let new = self.keys.get(&key)?;
+        Some(format!("{new}-{number}"))
+    }
+}
+
+/// Rewrites `[[KEY-n]]` links per `map`; others are left as written.
+fn rewrite_links(md: &str, map: &LinkMap) -> String {
     let mut out = String::with_capacity(md.len());
     let mut last = 0;
     for span in task_link_spans(md) {
@@ -548,9 +570,9 @@ fn rewrite_links(md: &str, map: &HashMap<(String, u32), String>) -> String {
         let Ok(number) = number.parse::<u32>() else {
             continue;
         };
-        if let Some(new) = map.get(&(key.to_ascii_uppercase(), number)) {
+        if let Some(new) = map.new_id(key, number) {
             out.push_str(&md[last..span.start]);
-            out.push_str(new);
+            out.push_str(&new);
             last = span.end;
         }
     }
@@ -636,25 +658,17 @@ fn apply(tx: &mut Tx<'_>, doc: Document) -> Result<ImportReport> {
         general_numbers.insert(t.id, counter);
         counter += 1;
     }
-    let mut links: HashMap<(String, u32), String> = HashMap::new();
-    for t in &doc.tasks {
-        let (old, new) = match t.scope {
-            Scope::General => (
-                GENERAL_KEY,
-                format!("{GENERAL_KEY}-{}", general_numbers[&t.id]),
-            ),
-            Scope::Project(p) => {
-                let old = &doc
-                    .projects
-                    .iter()
-                    .find(|x| x.id == p)
-                    .expect("checked")
-                    .key;
-                (old.as_str(), format!("{}-{}", new_keys[&p], t.number))
-            }
-        };
-        links.insert((old.to_owned(), t.number), new);
-    }
+    let links = LinkMap {
+        keys: doc
+            .projects
+            .iter()
+            .map(|p| (p.key.to_ascii_uppercase(), new_keys[&p.id].clone()))
+            .collect(),
+        general: general_tasks
+            .iter()
+            .map(|t| (t.number, general_numbers[&t.id]))
+            .collect(),
+    };
     let scope_of = |s: Scope| match s {
         Scope::General => Scope::General,
         Scope::Project(p) => Scope::Project(project_ids[&p]),
@@ -904,13 +918,16 @@ mod tests {
 
     #[test]
     fn rewrite_links_maps_known_ids_only() {
-        let map = HashMap::from([
-            (("CX".to_string(), 1), "CXA-1".to_string()),
-            (("GEN".to_string(), 2), "GEN-7".to_string()),
-        ]);
+        let map = LinkMap {
+            keys: HashMap::from([("CX".to_string(), "CXA".to_string())]),
+            general: HashMap::from([(2, 7)]),
+        };
         assert_eq!(
-            rewrite_links("a [[cx-1]] b [[GEN-2]] [[CX-3]] [[CX-1]] [CX-1]", &map),
-            "a [[CXA-1]] b [[GEN-7]] [[CX-3]] [[CXA-1]] [CX-1]"
+            rewrite_links(
+                "a [[cx-1]] b [[GEN-2]] [[CX-3]] [[GEN-3]] [[BB-1]] [CX-1]",
+                &map
+            ),
+            "a [[CXA-1]] b [[GEN-7]] [[CXA-3]] [[GEN-3]] [[BB-1]] [CX-1]"
         );
         assert_eq!(rewrite_links("ñ [[CX-01]]", &map), "ñ [[CXA-1]]");
         assert_eq!(rewrite_links("", &map), "");

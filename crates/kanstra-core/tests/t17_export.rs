@@ -410,8 +410,9 @@ fn key_collision_tries_letters_up_to_four_chars() {
     let imported = by_key(&dst, "CXAA");
     assert_eq!(imported.name, "P");
     let t = dst.task_by_display_id("CXAA-1").unwrap();
-    // Only links to imported tasks change.
-    assert_eq!(t.description_md, "[[CXAA-1]] y [[CX-9]] y [[CXZ-1]]");
+    // Every link to a renamed imported key changes, even to numbers not in the
+    // file (e.g. a deleted task); other keys are left alone.
+    assert_eq!(t.description_md, "[[CXAA-1]] y [[CXAA-9]] y [[CXZ-1]]");
 
     // A four-letter key has no room for letters: Validation, nothing written.
     let (a2, out2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -625,7 +626,7 @@ fn general_tasks_get_new_numbers_and_match_labels_and_phases_by_name() {
     })
     .unwrap();
     describe(&mut src, &g1, "ver [[gen-2]]");
-    note(&mut src, Scope::General, "N", "[[GEN-1]] [[GEN-2]]");
+    note(&mut src, Scope::General, "N", "[[GEN-1]] [[GEN-2]] [[GEN-40]]");
     let path = src.export(ExportScope::All, out.path(), false).unwrap();
 
     let mut dst = open(b.path());
@@ -649,7 +650,8 @@ fn general_tasks_get_new_numbers_and_match_labels_and_phases_by_name() {
     assert_eq!(pan.label_ids, vec![own_casa.id, created.id]);
     assert_eq!(pan.description_md, "ver [[GEN-3]]");
     let notes = dst.list_notes(Scope::General).unwrap();
-    assert_eq!(notes[0].body_md, "[[GEN-2]] [[GEN-3]]");
+    // GEN is renumbered per task: a number not in the file stays as it is.
+    assert_eq!(notes[0].body_md, "[[GEN-2]] [[GEN-3]] [[GEN-40]]");
     assert_eq!(task(&mut dst, Scope::General, "Siguiente").number, 4);
 }
 
