@@ -80,7 +80,10 @@ fn undo_title_change() {
     // The undo itself is in the history, by the user.
     let latest = &store.history(t.id).unwrap()[0];
     assert_eq!(latest.origin, Origin::User);
-    assert!(latest.field == "title" || latest.field == "updated_at");
+    // Undo does not replay `updated_at` (bookkeeping): the newest event is the title.
+    assert_eq!(latest.field, "title");
+    assert_eq!(latest.old, Some(serde_json::json!("Después")));
+    assert_eq!(latest.new, Some(serde_json::json!("Antes")));
 }
 
 #[test]
@@ -598,4 +601,47 @@ fn delete_label_strips_it_from_tasks_and_undo_restores_both() {
         store.delete_label(Id::new()),
         Err(Error::NotFound { .. })
     ));
+}
+
+#[test]
+fn mcp_write_between_undo_and_redo_keeps_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    let b = retitle(&mut user, t.id, "B");
+    user.undo().unwrap();
+    task(&mut mcp, Scope::General, "de Claude");
+    retitle(&mut mcp, t.id, "A"); // a no-op for MCP too
+
+    assert_eq!(user.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.task(t.id).unwrap().title, b.title);
+}
+
+#[test]
+fn noop_user_write_keeps_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    retitle(&mut user, t.id, "B");
+    user.undo().unwrap();
+    // Same value: records nothing, so it is not fresh work.
+    retitle(&mut user, t.id, "A");
+
+    assert_eq!(user.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.task(t.id).unwrap().title, "B");
+}
+
+#[test]
+fn redo_conflicts_on_unique_collision() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let (pid, _) = project(&mut user, "CX");
+    user.undo().unwrap(); // the project
+    let (theirs, _) = project(&mut mcp, "CX");
+
+    assert!(matches!(user.redo(), Err(Error::UndoConflict)));
+    assert!(user.project(pid).is_err(), "nothing re-applied");
+    assert_eq!(user.project(theirs).unwrap().key, "CX");
 }
