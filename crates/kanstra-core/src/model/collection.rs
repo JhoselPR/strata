@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{non_empty, sort_at, validate_color};
-use crate::{Id, Result, Row, Store};
+use crate::{ts, Id, Result, Row, Store};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Collection {
@@ -14,6 +14,7 @@ pub struct Collection {
     pub symbol: String,
     pub color: String,
     pub sort: f64,
+    #[serde(with = "crate::ts")]
     pub created_at: DateTime<Utc>,
 }
 
@@ -58,7 +59,7 @@ impl Store {
                 symbol: new.symbol,
                 color: new.color,
                 sort: sort_at(&sorts, sorts.len()),
-                created_at: Utc::now(),
+                created_at: ts::now(),
             };
             tx.insert(&collection)?;
             Ok(collection)

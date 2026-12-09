@@ -172,6 +172,7 @@ fn failed_write_is_atomic() {
 fn normalize_strips_accents_and_case() {
     assert_eq!(normalize(" Revisión "), "revision");
     assert_eq!(normalize("DISEÑO"), "diseno");
+    assert_eq!(normalize("İstanbul"), normalize("istanbul"));
 }
 
 #[test]
@@ -215,4 +216,120 @@ fn collections_survive_reopen() {
     let store = open(&dir);
     assert_eq!(store.list_collections().unwrap(), vec![c.clone()]);
     assert_eq!(store.history(c.id).unwrap().len(), 1);
+}
+
+fn fixed_collection() -> Collection {
+    Collection {
+        id: Id::new(),
+        name: "Trabajo".into(),
+        symbol: "folder".into(),
+        color: "#3B82F6".into(),
+        sort: 1.0,
+        created_at: "2026-12-09T10:00:00.123456Z".parse().unwrap(),
+    }
+}
+
+#[test]
+fn delete_records_full_row_as_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let c = fixed_collection();
+    store.write("create", |tx| tx.insert(&c)).unwrap();
+    store
+        .write("delete", |tx| tx.delete::<Collection>(c.id))
+        .unwrap();
+
+    assert!(store.list_collections().unwrap().is_empty());
+    let history = store.history(c.id).unwrap();
+    assert_eq!(history.len(), 2);
+    let e = &history[0];
+    assert_eq!((e.table.as_str(), e.field.as_str()), ("collections", "*"));
+    assert_eq!(e.old, Some(serde_json::to_value(&c).unwrap()));
+    assert_eq!(e.new, None);
+    assert!(matches!(
+        store.write("delete", |tx| tx.delete::<Collection>(c.id)),
+        Err(Error::NotFound { .. })
+    ));
+}
+
+#[test]
+fn record_stores_non_row_events_as_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let task_id = Id::new();
+    store
+        .write("override", |tx| {
+            tx.record(
+                "tasks",
+                task_id,
+                "rule_override",
+                json!(null),
+                json!({"phase": "Hecho"}),
+            )
+        })
+        .unwrap();
+    let history = store.history(task_id).unwrap();
+    assert_eq!(history.len(), 1);
+    let e = &history[0];
+    assert_eq!(e.table, "tasks");
+    assert_eq!(e.entity_id, task_id);
+    assert_eq!(e.field, "rule_override");
+    assert_eq!(e.old, Some(json!(null)));
+    assert_eq!(e.new, Some(json!({"phase": "Hecho"})));
+}
+
+#[test]
+fn update_rejects_values_of_the_wrong_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let c = store.create_collection(new_collection("Trabajo")).unwrap();
+    for (field, value) in [
+        ("sort", json!("abc")),
+        ("sort", json!(true)),
+        ("name", json!(5)),
+        ("name", json!(true)),
+        ("name", json!(null)),
+        ("created_at", json!("yesterday")),
+        ("id", json!("nope")),
+        ("missing", json!("x")),
+    ] {
+        let result = store.write("x", |tx| {
+            tx.update::<Collection>(c.id, field, value.clone())
+        });
+        assert!(
+            matches!(result, Err(Error::Validation(_))),
+            "{field} = {value}: {result:?}"
+        );
+    }
+    // The table stays readable and nothing was recorded.
+    assert_eq!(store.list_collections().unwrap(), vec![c.clone()]);
+    assert_eq!(store.history(c.id).unwrap().len(), 1);
+
+    // A valid value of another JSON representation is recorded as read back.
+    store
+        .write("x", |tx| tx.update::<Collection>(c.id, "sort", json!(2)))
+        .unwrap();
+    let e = &store.history(c.id).unwrap()[0];
+    assert_eq!(e.new, Some(json!(2.0)));
+    assert_eq!(json!(store.list_collections().unwrap()[0].sort), json!(2.0));
+}
+
+#[test]
+fn timestamps_are_stored_fixed_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    store.create_collection(new_collection("Trabajo")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("kanstra.db")).unwrap();
+    let (created_at, event_at, group_at): (String, String, String) = conn
+        .query_row(
+            "SELECT c.created_at, e.at, g.at FROM collections c, events e, undo_groups g",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    for t in [created_at, event_at, group_at] {
+        // 2026-12-09T10:00:00.123456Z
+        assert_eq!(t.len(), 27, "{t}");
+        assert!(t.ends_with('Z') && t.as_bytes()[19] == b'.', "{t}");
+    }
 }

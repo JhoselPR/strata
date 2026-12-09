@@ -6,6 +6,7 @@ mod history;
 mod id;
 mod model;
 pub mod text;
+mod ts;
 mod write;
 
 pub use db::{Origin, Store};

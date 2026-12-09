@@ -4,7 +4,6 @@
 //! `Tx` is built on raw operations keyed by table name and JSON values, so undo
 //! can replay events without a Rust type; the generic `Row` methods wrap them.
 
-use chrono::{SecondsFormat, Utc};
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{
     params, params_from_iter, Connection, OptionalExtension, ToSql, TransactionBehavior,
@@ -12,7 +11,7 @@ use rusqlite::{
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Error, Id, Origin, Result, Store};
+use crate::{ts, Error, Id, Origin, Result, Store};
 
 /// A struct stored as one row of `TABLE`. SQL columns are named like its serde fields.
 pub trait Row: Serialize + DeserializeOwned {
@@ -102,21 +101,22 @@ fn quote(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
 
+/// Encodes `v` for a column of `kind`. Bools only fit BOOLEAN columns (and BOOLEAN
+/// columns only take bools or null), so a value never reads back as another type.
 fn to_sql(v: &Value, kind: Kind) -> Result<SqlValue> {
-    if kind == Kind::Json {
-        return Ok(SqlValue::Text(serde_json::to_string(v)?));
-    }
-    Ok(match v {
-        Value::Null => SqlValue::Null,
-        Value::Bool(b) => SqlValue::Integer(i64::from(*b)),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) if kind != Kind::Real => SqlValue::Integer(i),
-            _ => SqlValue::Real(n.as_f64().unwrap_or(f64::NAN)),
+    Ok(match (kind, v) {
+        (Kind::Json, _) => SqlValue::Text(serde_json::to_string(v)?),
+        (_, Value::Null) => SqlValue::Null,
+        (Kind::Bool, Value::Bool(b)) => SqlValue::Integer(i64::from(*b)),
+        (Kind::Real, Value::Number(n)) => SqlValue::Real(n.as_f64().unwrap_or(f64::NAN)),
+        (Kind::Plain, Value::Number(n)) => match n.as_i64() {
+            Some(i) => SqlValue::Integer(i),
+            None => SqlValue::Real(n.as_f64().unwrap_or(f64::NAN)),
         },
-        Value::String(s) => SqlValue::Text(s.clone()),
-        Value::Array(_) | Value::Object(_) => {
+        (Kind::Real | Kind::Plain, Value::String(s)) => SqlValue::Text(s.clone()),
+        _ => {
             return Err(Error::Validation(format!(
-                "non-scalar value {v} for a non-JSON column"
+                "value {v} does not fit a {kind:?} column"
             )))
         }
     })
@@ -223,8 +223,16 @@ impl Tx<'_> {
     }
 
     /// Sets one field of a row; does nothing (and records nothing) if the value is unchanged.
+    /// The updated row must still deserialize as `R`, otherwise `Error::Validation`.
     pub fn update<R: Row>(&mut self, id: Id, field: &str, new: Value) -> Result<()> {
-        self.update_field_json(table_of::<R>(), id, field, new)
+        let table = table_of::<R>();
+        let mut row = get_json(&self.tx, table, id)?.ok_or_else(|| not_found(table, id))?;
+        if let Some(obj) = row.as_object_mut() {
+            obj.insert(field.to_owned(), new.clone());
+        }
+        serde_json::from_value::<R>(row)
+            .map_err(|e| Error::Validation(format!("{table}.{field}: {e}")))?;
+        self.update_field_json(table, id, field, new)
     }
 
     /// Deletes a row; records an event whose `old` is the full row.
@@ -266,13 +274,10 @@ impl Tx<'_> {
         let cols = columns(&self.tx, table)?;
         let mut names = Vec::with_capacity(obj.len());
         let mut values = Vec::with_capacity(obj.len());
-        let mut canonical = Map::new();
         for (key, v) in obj {
             let col = column(&cols, table, key)?;
-            let (sql, value) = encode(v, col.kind)?;
             names.push(quote(key));
-            values.push(sql);
-            canonical.insert(key.clone(), value);
+            values.push(to_sql(v, col.kind)?);
         }
         let placeholders: Vec<String> = (1..=values.len()).map(|i| format!("?{i}")).collect();
         self.tx.execute(
@@ -284,7 +289,9 @@ impl Tx<'_> {
             ),
             params_from_iter(values),
         )?;
-        self.push_event(table, id, "*", None, Some(&Value::Object(canonical)))
+        // Record the row as stored (after column affinity), i.e. what reads return.
+        let stored = get_json(&self.tx, table, id)?.ok_or_else(|| not_found(table, id))?;
+        self.push_event(table, id, "*", None, Some(&stored))
     }
 
     pub(crate) fn update_field_json(
@@ -301,20 +308,22 @@ impl Tx<'_> {
         let cols = columns(&self.tx, table)?;
         let col = column(&cols, table, field)?;
         let (sql, new) = encode(&new, col.kind)?;
-        let old: SqlValue = self
-            .tx
-            .query_row(
-                &format!(
-                    "SELECT {} FROM {} WHERE id = ?1",
-                    quote(field),
-                    quote(table)
-                ),
-                [id],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| not_found(table, id))?;
-        let old = from_sql((&old).into(), col.kind)?;
+        let read = |tx: &Connection| -> Result<Value> {
+            let v: SqlValue = tx
+                .query_row(
+                    &format!(
+                        "SELECT {} FROM {} WHERE id = ?1",
+                        quote(field),
+                        quote(table)
+                    ),
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(|| not_found(table, id))?;
+            from_sql((&v).into(), col.kind)
+        };
+        let old = read(&self.tx)?;
         if old == new {
             return Ok(());
         }
@@ -326,6 +335,11 @@ impl Tx<'_> {
             ),
             params![sql, id],
         )?;
+        // Record the value as stored (after column affinity), i.e. what reads return.
+        let new = read(&self.tx)?;
+        if old == new {
+            return Ok(());
+        }
         self.push_event(table, id, field, Some(&old), Some(&new))
     }
 
@@ -374,7 +388,7 @@ impl Store {
     /// is written. A write that records no events leaves no undo group behind.
     pub fn write<T>(&mut self, label: &str, f: impl FnOnce(&mut Tx<'_>) -> Result<T>) -> Result<T> {
         let origin = self.origin;
-        let at = Utc::now().to_rfc3339_opts(SecondsFormat::AutoSi, true);
+        let at = ts::format(&ts::now());
         let group_id = Id::new();
         // IMMEDIATE: take the write lock now, so `seq` is computed under it.
         let tx = self
@@ -425,6 +439,14 @@ mod tests {
             (SqlValue::Integer(1), json!(true))
         );
         assert_eq!(
+            roundtrip(json!(null), Kind::Bool),
+            (SqlValue::Null, json!(null))
+        );
+        assert_eq!(
+            roundtrip(json!(true), Kind::Json),
+            (SqlValue::Text("true".into()), json!(true))
+        );
+        assert_eq!(
             roundtrip(json!(2), Kind::Real),
             (SqlValue::Real(2.0), json!(2.0))
         );
@@ -444,10 +466,19 @@ mod tests {
             roundtrip(json!(7), Kind::Plain),
             (SqlValue::Integer(7), json!(7))
         );
-        assert!(matches!(
-            encode(&json!([1]), Kind::Plain),
-            Err(Error::Validation(_))
-        ));
+        for (v, kind) in [
+            (json!([1]), Kind::Plain),
+            (json!({"a": 1}), Kind::Real),
+            (json!(true), Kind::Plain),
+            (json!(false), Kind::Real),
+            (json!(1), Kind::Bool),
+            (json!("true"), Kind::Bool),
+        ] {
+            assert!(
+                matches!(encode(&v, kind), Err(Error::Validation(_))),
+                "{v} into {kind:?}"
+            );
+        }
     }
 
     #[test]
@@ -459,12 +490,40 @@ mod tests {
         });
         assert!(matches!(err, Err(Error::Validation(_))));
         let err = store.write("x", |tx| {
-            tx.update::<Collection>(Id::new(), "name\" = 1; --", json!("x"))
+            tx.update_field_json("collections", Id::new(), "name\" = 1; --", json!("x"))
         });
         assert!(matches!(err, Err(Error::Validation(_))));
         let err = store.write("x", |tx| {
-            tx.update::<Collection>(Id::new(), "id", json!("x"))
+            tx.update_field_json("collections", Id::new(), "id", json!("x"))
         });
         assert!(matches!(err, Err(Error::Validation(_))));
+    }
+
+    /// The raw path (used by undo) is unchecked, but events still record what reads return.
+    #[test]
+    fn raw_update_records_value_after_affinity() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), Origin::User).unwrap();
+        let c = store
+            .create_collection(crate::NewCollection {
+                name: "Trabajo".into(),
+                symbol: "folder".into(),
+                color: "#3B82F6".into(),
+            })
+            .unwrap();
+        store
+            .write("x", |tx| {
+                tx.update_field_json("collections", c.id, "name", json!(5))
+            })
+            .unwrap();
+        let e = &store.history(c.id).unwrap()[0];
+        assert_eq!(e.new, Some(json!("5")));
+        // Writing the same value again in another representation is a no-op.
+        store
+            .write("x", |tx| {
+                tx.update_field_json("collections", c.id, "name", json!(5))
+            })
+            .unwrap();
+        assert_eq!(store.history(c.id).unwrap().len(), 2);
     }
 }
