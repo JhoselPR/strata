@@ -460,6 +460,23 @@ fn import_rejects_newer_version_and_writes_nothing() {
     assert!(matches!(dst.import(&p), Err(Error::Validation(_))));
     assert_eq!(snapshot(&dst), before);
 
+    // Dates out of 1900..=2200 are rejected like any invalid value.
+    for (field, date) in [("due_date", "2300-01-01"), ("start_date", "1899-12-31")] {
+        let mut bad = doc.clone();
+        bad["tasks"][0][field] = json!(date);
+        bad["tasks"][0]["due_date"] = json!(if field == "due_date" {
+            date
+        } else {
+            "2030-01-01"
+        });
+        let p = write_json(out.path(), &bad);
+        assert!(
+            matches!(dst.import(&p), Err(Error::Validation(_))),
+            "{field} {date}"
+        );
+        assert_eq!(snapshot(&dst), before);
+    }
+
     // The last undoable action is still the user's own.
     assert_eq!(dst.undo().unwrap().as_deref(), Some("Crear colección"));
 }

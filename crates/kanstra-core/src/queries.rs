@@ -52,9 +52,15 @@ pub(crate) const ACTIVE_SCOPE: &str =
     "(scope = 'general' OR scope IN (SELECT id FROM projects WHERE archived_at IS NULL))";
 
 /// Monday and Sunday of the week containing `day`.
-fn week_bounds(day: NaiveDate) -> (NaiveDate, NaiveDate) {
-    let monday = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
-    (monday, monday + Duration::days(6))
+/// `Validation` when the week runs past the dates chrono can represent.
+fn week_bounds(day: NaiveDate) -> Result<(NaiveDate, NaiveDate)> {
+    let back = Duration::days(i64::from(day.weekday().num_days_from_monday()));
+    let monday = day.checked_sub_signed(back);
+    let sunday = monday.and_then(|m| m.checked_add_signed(Duration::days(6)));
+    match (monday, sunday) {
+        (Some(monday), Some(sunday)) => Ok((monday, sunday)),
+        _ => Err(Error::Validation(format!("no full week around {day}"))),
+    }
 }
 
 fn parse_scope(s: &str) -> Result<Scope> {
@@ -181,7 +187,7 @@ impl Store {
             w.raw("pinned = 1");
         }
         if let Some(day) = q.this_week_of {
-            let (mon, sun) = week_bounds(day);
+            let (mon, sun) = week_bounds(day)?;
             w.params.push(mon.format(DAY).to_string());
             w.params.push(sun.format(DAY).to_string());
             let (m, s) = (w.params.len() - 1, w.params.len());
@@ -216,7 +222,7 @@ impl Store {
         w.raw("archived_at IS NULL");
         let tasks: Vec<Task> = query_rows(&self.conn, &w.sql(), &w.params())?;
         let order = Order::load(self)?;
-        let (mon, sun) = week_bounds(today);
+        let (mon, sun) = week_bounds(today)?;
         let mut s = ProjectSummary {
             open: 0,
             due_this_week: 0,
@@ -264,7 +270,7 @@ impl Store {
         scope: Option<Scope>,
         any_day: NaiveDate,
     ) -> Result<Vec<CalendarItem>> {
-        let (mon, sun) = week_bounds(any_day);
+        let (mon, sun) = week_bounds(any_day)?;
         let mut w = Where::default();
         scope_filter(&mut w, scope);
         w.raw("archived_at IS NULL");

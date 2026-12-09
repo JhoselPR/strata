@@ -263,3 +263,19 @@ fn trailing_punctuation_is_not_part_of_values() {
     assert_eq!(q.phase.as_deref(), Some("hecho"));
     assert_eq!(q.labels, vec!["a:b"]);
 }
+
+#[test]
+fn out_of_range_dates_stay_in_title() {
+    let q = parse_quick_add("x ^2300-01-01 ^1899-12-31", today());
+    assert_eq!(q.due, None);
+    assert_eq!(q.title, "x ^2300-01-01 ^1899-12-31");
+    assert_eq!(
+        parse_quick_add("x ^2200-12-31", today()).due,
+        Some(d(2200, 12, 31))
+    );
+    // Relative dates near the edges of chrono's range never panic.
+    let q = parse_quick_add("x ^mañana", NaiveDate::MAX);
+    assert_eq!((q.due, q.title.as_str()), (None, "x ^mañana"));
+    assert_eq!(parse_quick_add("x ^vie", NaiveDate::MAX).due, None);
+    assert_eq!(parse_quick_add("x ^hoy", NaiveDate::MAX).due, None);
+}

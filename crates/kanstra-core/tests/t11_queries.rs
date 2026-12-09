@@ -558,3 +558,19 @@ fn perf_10k_tasks() {
         "calendar_week(all) {worst_cal_all:?}"
     );
 }
+
+#[test]
+fn week_queries_at_the_edges_of_the_calendar_never_panic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let scope = project(&mut store, "CX");
+    for day in [NaiveDate::MAX, NaiveDate::MIN] {
+        assert!(store.calendar_week(None, day).is_err());
+        assert!(store.project_summary(scope, day).is_err());
+        let q = TaskQuery {
+            this_week_of: Some(day),
+            ..Default::default()
+        };
+        assert!(store.list_tasks(&q).is_err());
+    }
+}

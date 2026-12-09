@@ -322,3 +322,48 @@ fn task_fields_roundtrip_and_people_labels() {
         .unwrap();
     assert_eq!(t.assignee_id, None);
 }
+
+#[test]
+fn dates_must_be_within_1900_and_2200() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let new = |start, due| NewTask {
+        title: "x".into(),
+        start_date: start,
+        due_date: due,
+        ..Default::default()
+    };
+    for (start, due) in [
+        (None, Some(d(2201, 1, 1))),
+        (Some(d(1899, 12, 31)), None),
+        (None, Some(NaiveDate::MAX)),
+        (Some(NaiveDate::MIN), Some(d(2000, 1, 1))),
+    ] {
+        assert!(
+            matches!(
+                store.create_task(new(start, due)),
+                Err(Error::Validation(_))
+            ),
+            "{start:?} {due:?}"
+        );
+    }
+    let t = store
+        .create_task(new(Some(d(1900, 1, 1)), Some(d(2200, 12, 31))))
+        .unwrap();
+    for patch in [
+        TaskPatch {
+            due_date: Some(Some(d(2300, 1, 1))),
+            ..Default::default()
+        },
+        TaskPatch {
+            start_date: Some(Some(d(1000, 1, 1))),
+            ..Default::default()
+        },
+    ] {
+        assert!(matches!(
+            store.update_task(t.id, patch),
+            Err(Error::Validation(_))
+        ));
+    }
+    assert_eq!(store.task(t.id).unwrap(), t);
+}

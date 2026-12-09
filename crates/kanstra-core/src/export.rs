@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::note::task_link_spans;
 use crate::model::project::validate_key;
-use crate::model::task::{GENERAL_COUNTER, GENERAL_KEY};
+use crate::model::task::{validate_date_range, GENERAL_COUNTER, GENERAL_KEY};
 use crate::model::theme::{check_theme_values, general_theme_in, set_general_theme_in};
 use crate::model::{non_empty, validate_color};
 use crate::text::normalize;
@@ -497,6 +497,8 @@ fn check(doc: &mut Document) -> Result<()> {
         if t.assignee_id.is_some_and(|p| !people.contains(&p)) {
             return Err(broken("assignee"));
         }
+        validate_date_range("start_date", t.start_date)?;
+        validate_date_range("due_date", t.due_date)?;
     }
     for c in &doc.checklist_items {
         if !task_scope.contains_key(&c.task_id) {

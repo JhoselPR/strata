@@ -3,7 +3,7 @@
 use chrono::{Datelike, Duration, NaiveDate};
 
 use crate::model::label::ensure_scope;
-use crate::model::task::create_task_in;
+use crate::model::task::{create_task_in, date_in_range};
 use crate::model::{ensure_writable, non_empty};
 use crate::text::normalize;
 use crate::{Id, Label, NewTask, Person, Phase, Priority, Result, Scope, Store, Task, Tx};
@@ -41,11 +41,17 @@ fn parse_priority(v: &str) -> Option<Priority> {
     })
 }
 
+/// A due date typed after `^`, within the accepted range (else `None`: the word
+/// stays in the title).
 fn parse_due(v: &str, today: NaiveDate) -> Option<NaiveDate> {
+    parse_due_any(v, today).filter(|d| date_in_range(*d))
+}
+
+fn parse_due_any(v: &str, today: NaiveDate) -> Option<NaiveDate> {
     let n = normalize(v);
     match n.as_str() {
         "hoy" => return Some(today),
-        "manana" => return Some(today + Duration::days(1)),
+        "manana" => return today.checked_add_signed(Duration::days(1)),
         _ => {}
     }
     let weekday = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"]
@@ -54,7 +60,7 @@ fn parse_due(v: &str, today: NaiveDate) -> Option<NaiveDate> {
     if let Some(target) = weekday {
         let now = today.weekday().num_days_from_monday() as i64;
         let ahead = (target as i64 - now).rem_euclid(7);
-        return Some(today + Duration::days(ahead));
+        return today.checked_add_signed(Duration::days(ahead));
     }
     if let Some((d, m)) = v.split_once('/') {
         let digits =
@@ -67,7 +73,7 @@ fn parse_due(v: &str, today: NaiveDate) -> Option<NaiveDate> {
         return if this >= today {
             Some(this)
         } else {
-            NaiveDate::from_ymd_opt(today.year() + 1, m, d)
+            NaiveDate::from_ymd_opt(today.year().checked_add(1)?, m, d)
         };
     }
     let b = v.as_bytes();

@@ -126,7 +126,10 @@ impl Store {
                 },
             };
             let Some(due) = task.due_date else { continue };
-            let Some(base) = (due - Duration::days(i64::from(days))).and_hms_opt(hour, 0, 0) else {
+            let base = due
+                .checked_sub_signed(Duration::days(i64::from(days)))
+                .and_then(|day| day.and_hms_opt(hour, 0, 0));
+            let Some(base) = base else {
                 continue;
             };
             let fire_at = task.snoozed_until.map_or(base, |s| s.max(base));

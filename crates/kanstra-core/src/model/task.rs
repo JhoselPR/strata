@@ -135,7 +135,39 @@ pub struct MoveTo {
     pub before: Option<Id>,
 }
 
+/// Earliest and latest start/due date accepted anywhere (create, update, quick
+/// syntax, import), so date arithmetic downstream can never overflow.
+pub(crate) const MIN_DATE: NaiveDate = match NaiveDate::from_ymd_opt(1900, 1, 1) {
+    Some(d) => d,
+    None => panic!("valid date"),
+};
+pub(crate) const MAX_DATE: NaiveDate = match NaiveDate::from_ymd_opt(2200, 12, 31) {
+    Some(d) => d,
+    None => panic!("valid date"),
+};
+
+/// Whether `date` is within `MIN_DATE..=MAX_DATE`.
+pub(crate) fn date_in_range(date: NaiveDate) -> bool {
+    (MIN_DATE..=MAX_DATE).contains(&date)
+}
+
+/// `Validation` unless `date` (if any) is within `MIN_DATE..=MAX_DATE`.
+pub(crate) fn validate_date_range(field: &str, date: Option<NaiveDate>) -> Result<()> {
+    match date {
+        Some(d) if !date_in_range(d) => Err(Error::Validation(format!(
+            "{field} {d} is outside {MIN_DATE}..={MAX_DATE}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn validate_dates(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
+    validate_date_range("start_date", start)?;
+    validate_date_range("due_date", due)?;
+    validate_order(start, due)
+}
+
+fn validate_order(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
     match (start, due) {
         (Some(s), Some(d)) if s > d => Err(Error::Validation(format!(
             "start_date {s} is after due_date {d}"
@@ -351,9 +383,11 @@ impl Store {
             .as_deref()
             .map(|t| non_empty("title", t))
             .transpose()?;
+        validate_date_range("start_date", patch.start_date.flatten())?;
+        validate_date_range("due_date", patch.due_date.flatten())?;
         self.write("Editar tarea", |tx| {
             let before = writable_task(tx, id)?;
-            validate_dates(
+            validate_order(
                 patch.start_date.unwrap_or(before.start_date),
                 patch.due_date.unwrap_or(before.due_date),
             )?;

@@ -281,3 +281,26 @@ fn undo_of_reminder_hour_restores_previous() {
         ReminderSetting::DaysBefore(0)
     );
 }
+
+/// A due date stored by an older build or another tool, out of the valid range,
+/// never makes `scheduled_reminders` panic: it is skipped.
+#[test]
+fn reminder_arithmetic_never_panics() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let t = task(&mut store, Scope::General, "antigua", Some(d(10)));
+    patch_reminder(&mut store, t.id, ReminderSetting::DaysBefore(3));
+    let ok = task(&mut store, Scope::General, "normal", Some(d(10)));
+    rusqlite::Connection::open(dir.path().join("kanstra.db"))
+        .unwrap()
+        .execute(
+            "UPDATE tasks SET due_date = ?1 WHERE id = ?2",
+            rusqlite::params![NaiveDate::MIN.to_string(), t.id.to_string()],
+        )
+        .unwrap();
+    let got = store.scheduled_reminders(at(1, 0), 10).unwrap();
+    assert_eq!(
+        got.iter().map(|r| r.task_id).collect::<Vec<_>>(),
+        vec![ok.id]
+    );
+}
