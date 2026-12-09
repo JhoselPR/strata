@@ -529,3 +529,73 @@ fn undo_create_project_conflicts_with_rows_added_by_other_origin() {
         assert_eq!(user.list_labels(scope).unwrap(), labels, "{kind}");
     }
 }
+
+#[test]
+fn delete_label_strips_it_from_tasks_and_undo_restores_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (pid, scope) = project(&mut store, "CX");
+    let bug = store.create_label(scope, "bug", "#EF4444").unwrap();
+    let ui = store.create_label(scope, "ui", "#3B82F6").unwrap();
+    let general = store
+        .create_label(Scope::General, "bug", "#EF4444")
+        .unwrap();
+    let mut tagged = Vec::new();
+    for title in ["a", "b"] {
+        let t = task(&mut store, scope, title);
+        tagged.push(
+            store
+                .update_task(
+                    t.id,
+                    TaskPatch {
+                        label_ids: Some(vec![ui.id, bug.id]),
+                        ..Default::default()
+                    },
+                )
+                .unwrap(),
+        );
+    }
+    store.archive_task(tagged[1].id, false).unwrap();
+    let archived = store.task(tagged[1].id).unwrap();
+    let untouched = task(&mut store, scope, "sin etiquetas");
+
+    store.delete_label(bug.id).unwrap();
+    assert_eq!(store.list_labels(scope).unwrap(), vec![ui.clone()]);
+    assert_eq!(
+        store.list_labels(Scope::General).unwrap(),
+        vec![general.clone()]
+    );
+    for t in [&tagged[0], &archived] {
+        assert_eq!(
+            store.task(t.id).unwrap().label_ids,
+            vec![ui.id],
+            "{}",
+            t.title
+        );
+    }
+    assert_eq!(store.task(untouched.id).unwrap(), untouched);
+
+    // One ⌘Z brings back the label and every task's label_ids.
+    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar etiqueta"));
+    let mut labels = store.list_labels(scope).unwrap();
+    labels.sort_by_key(|l| l.name.clone());
+    assert_eq!(labels, vec![bug.clone(), ui.clone()]);
+    assert_eq!(
+        content(store.task(tagged[0].id).unwrap()),
+        content(tagged[0].clone())
+    );
+    assert_eq!(
+        content(store.task(archived.id).unwrap()),
+        content(archived.clone())
+    );
+    store.redo().unwrap();
+    assert_eq!(store.list_labels(scope).unwrap(), vec![ui.clone()]);
+
+    // Archived projects are read-only.
+    store.archive_project(pid).unwrap();
+    assert!(matches!(store.delete_label(ui.id), Err(Error::Archived)));
+    assert!(matches!(
+        store.delete_label(Id::new()),
+        Err(Error::NotFound { .. })
+    ));
+}
