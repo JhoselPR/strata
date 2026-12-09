@@ -30,16 +30,24 @@ struct Step {
     new: Option<Value>,
 }
 
-/// Task-number counters only move forward: reused display ids would re-point
-/// `[[CX-5]]` links in notes. Their events are never replayed or checked.
-fn is_counter(table: &str, field: &str) -> bool {
-    table == "projects" && field == "next_number"
+/// Bookkeeping fields, never replayed or conflict-checked (and ignored when whole
+/// rows are compared):
+/// - task-number counters only move forward: reused display ids would re-point
+///   `[[CX-5]]` links in notes;
+/// - `updated_at` is bumped by any edit, so checking it would make another
+///   origin's change to a different field block the undo of the user's.
+fn is_bookkeeping(table: &str, field: &str) -> bool {
+    (table == "projects" && field == "next_number") || field == "updated_at"
 }
 
 impl Store {
     /// Reverts the user's newest not-undone action. Returns its label, or `None` if
     /// there is nothing to undo (always `None` for an MCP store). Fails with
     /// `UndoConflict`, changing nothing, if anything it touched changed since.
+    ///
+    /// Undo never skips past a conflicting action: while the newest one conflicts,
+    /// every undo returns `UndoConflict`, and older actions stay out of reach until
+    /// the user resolves the conflict by hand (e.g. puts the field back).
     pub fn undo(&mut self) -> Result<Option<String>> {
         if self.origin != Origin::User {
             return Ok(None);
@@ -160,7 +168,7 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
         old,
         new,
     } = step;
-    if is_counter(&table, &field) || (field != "*" && !tx.has_column(&table, &field)?) {
+    if is_bookkeeping(&table, &field) || (field != "*" && !tx.has_column(&table, &field)?) {
         return Ok(());
     }
     // `expected`: what must be there now; `target`: what to leave there.
@@ -171,7 +179,7 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
     let malformed = || Error::Validation(format!("malformed event on {table}.{field}"));
     if field == "*" {
         let current = tx.row_json(&table, entity)?;
-        if without_counter(&table, current) != without_counter(&table, expected) {
+        if without_bookkeeping(&table, current) != without_bookkeeping(&table, expected) {
             return Err(Error::UndoConflict);
         }
         match target {
@@ -192,11 +200,11 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
     }
 }
 
-/// A whole row for comparison: a project's counter may have moved on legitimately.
-fn without_counter(table: &str, row: Option<Value>) -> Option<Value> {
+/// A whole row for comparison: its bookkeeping may have moved on legitimately.
+fn without_bookkeeping(table: &str, row: Option<Value>) -> Option<Value> {
     row.map(|mut row| {
         if let Some(obj) = row.as_object_mut() {
-            obj.retain(|k, _| !is_counter(table, k));
+            obj.retain(|k, _| !is_bookkeeping(table, k));
         }
         row
     })

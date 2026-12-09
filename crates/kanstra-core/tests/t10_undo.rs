@@ -52,6 +52,12 @@ fn retitle(store: &mut Store, id: Id, title: &str) -> Task {
         .unwrap()
 }
 
+/// A task without `updated_at`, which undo and redo leave alone (bookkeeping).
+fn content(mut t: Task) -> Task {
+    t.updated_at = t.created_at;
+    t
+}
+
 fn exists(store: &Store, id: Id) -> bool {
     match store.task(id) {
         Ok(_) => true,
@@ -69,7 +75,7 @@ fn undo_title_change() {
 
     assert_eq!(store.undo().unwrap().as_deref(), Some("Editar tarea"));
     let back = store.task(t.id).unwrap();
-    assert_eq!(back, t, "title and updated_at restored");
+    assert_eq!(content(back), content(t.clone()), "title restored");
 
     // The undo itself is in the history, by the user.
     let latest = &store.history(t.id).unwrap()[0];
@@ -137,17 +143,17 @@ fn redo_reapplies_and_new_action_clears_redo() {
     assert_eq!(store.redo().unwrap(), None, "nothing undone yet");
     store.undo().unwrap();
     store.undo().unwrap();
-    assert_eq!(store.task(t.id).unwrap(), t);
+    assert_eq!(content(store.task(t.id).unwrap()), content(t.clone()));
 
     assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
-    assert_eq!(store.task(t.id).unwrap(), b);
+    assert_eq!(content(store.task(t.id).unwrap()), content(b.clone()));
     assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
-    assert_eq!(store.task(t.id).unwrap(), c);
+    assert_eq!(content(store.task(t.id).unwrap()), content(c.clone()));
     assert_eq!(store.redo().unwrap(), None);
 
     // A redone group is undoable again.
     store.undo().unwrap();
-    assert_eq!(store.task(t.id).unwrap(), b);
+    assert_eq!(content(store.task(t.id).unwrap()), content(b.clone()));
 
     // A fresh action empties the redo stack.
     store.undo().unwrap();
@@ -250,7 +256,7 @@ fn undo_skips_mcp_group() {
         .unwrap();
 
     assert_eq!(user.undo().unwrap().as_deref(), Some("Editar tarea"));
-    assert_eq!(user.task(mine.id).unwrap(), mine);
+    assert_eq!(content(user.task(mine.id).unwrap()), content(mine.clone()));
     assert_eq!(user.task(theirs.id).unwrap(), by_claude, "MCP change kept");
 }
 
@@ -275,7 +281,7 @@ fn undo_move_task_to_scope_keeps_counters() {
         store.undo().unwrap().as_deref(),
         Some("Mover tarea a otro ámbito")
     );
-    assert_eq!(store.task(t.id).unwrap(), t);
+    assert_eq!(content(store.task(t.id).unwrap()), content(t.clone()));
     assert_eq!(store.display_id(&t).unwrap(), "AA-1");
     let dep = &store.dependencies(dependent.id).unwrap()[0].dep;
     assert_eq!(dep.kind, DependencyKind::Task);
@@ -289,7 +295,7 @@ fn undo_move_task_to_scope_keeps_counters() {
         store.redo().unwrap(),
         Some("Mover tarea a otro ámbito".into())
     );
-    assert_eq!(store.task(t.id).unwrap(), moved);
+    assert_eq!(content(store.task(t.id).unwrap()), content(moved.clone()));
     store.undo().unwrap();
     assert_eq!(task(&mut store, b, "b3").number, 3);
 }
@@ -414,7 +420,39 @@ fn undo_and_redo_of_parked_move_to_scope() {
     assert_eq!(moved.number, 3);
 
     store.undo().unwrap();
-    assert_eq!(store.task(first.id).unwrap(), first);
+    assert_eq!(
+        content(store.task(first.id).unwrap()),
+        content(first.clone())
+    );
     store.redo().unwrap();
-    assert_eq!(store.task(first.id).unwrap(), moved);
+    assert_eq!(
+        content(store.task(first.id).unwrap()),
+        content(moved.clone())
+    );
+}
+
+/// `updated_at` is bookkeeping: MCP touching another field of the same task does
+/// not block undoing the user's edit (a real overwrite still does, see above).
+#[test]
+fn undo_ignores_updated_at_bumped_by_other_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let t = task(&mut user, Scope::General, "A");
+    retitle(&mut user, t.id, "B");
+    let by_claude = mcp
+        .update_task(
+            t.id,
+            TaskPatch {
+                priority: Some(Priority::High),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(user.undo().unwrap().as_deref(), Some("Editar tarea"));
+    let now = user.task(t.id).unwrap();
+    assert_eq!(now.title, "A");
+    assert_eq!(now.priority, Priority::High, "MCP change kept");
+    assert_eq!(now.updated_at, by_claude.updated_at, "not rewound");
 }
