@@ -1,5 +1,5 @@
 use crate::rpc::{self, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR};
-use crate::tools::{all_tools, Ctx, Tool};
+use crate::tools::{all_tools, Ctx, Tool, ToolError};
 use serde_json::{json, Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -109,6 +109,9 @@ impl Server {
             .iter()
             .find(|t| t.name == name)
             .ok_or_else(|| (INVALID_PARAMS, format!("Unknown tool: {name}")))?;
+        if let Some(e) = unknown_argument(tool, &args) {
+            return Ok(error_result(e.message()));
+        }
         let ctx = Ctx::new(self.data_dir.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| (tool.run)(&ctx, &args)));
         Ok(match outcome {
@@ -128,6 +131,19 @@ impl Server {
             Err(_) => error_result("internal error"),
         })
     }
+}
+
+/// Rejects argument keys the tool's schema does not declare, so a misspelled
+/// field is reported instead of silently ignored.
+fn unknown_argument(tool: &Tool, args: &Value) -> Option<ToolError> {
+    let props = tool.input_schema.get("properties")?.as_object()?;
+    let given = args.as_object()?;
+    let bad = given.keys().find(|k| !props.contains_key(*k))?;
+    let expected: Vec<&str> = props.keys().map(String::as_str).collect();
+    Some(ToolError::InvalidArgs(format!(
+        "unknown argument: {bad} (expected: {})",
+        expected.join(", ")
+    )))
 }
 
 fn error_result(msg: &str) -> Value {

@@ -3,6 +3,7 @@
 pub mod args;
 pub mod errors;
 pub mod read;
+pub mod tasks;
 pub mod view;
 
 use chrono::{Local, NaiveDate, NaiveDateTime};
@@ -58,5 +59,6 @@ pub struct Tool {
 pub fn all_tools() -> Vec<Tool> {
     let mut all: Vec<Tool> = Vec::new();
     all.extend(read::tools());
+    all.extend(tasks::tools());
     all
 }
