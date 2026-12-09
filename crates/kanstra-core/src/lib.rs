@@ -7,6 +7,7 @@ mod id;
 mod model;
 mod queries;
 mod rules;
+mod search;
 pub mod text;
 mod ts;
 mod undo;
@@ -26,4 +27,5 @@ pub use model::project::{Archived, Fact, Link, NewProject, Project, ProjectPatch
 pub use model::task::{MoveTo, NewTask, Priority, ReminderSetting, Task, TaskPatch};
 pub use queries::{CalendarItem, ProjectSummary, TaskQuery};
 pub use rules::{PhaseRules, RequiredField, Violation};
+pub use search::{SearchHit, SearchKind};
 pub use write::{Row, Tx};

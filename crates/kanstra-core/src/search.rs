@@ -1,0 +1,137 @@
+//! Full-text search (FTS5) over tasks, projects, collections and notes.
+//!
+//! The index is maintained by the raw write ops in `write.rs` (so undo/redo
+//! reindex too), computed from each row's JSON as stored.
+
+use rusqlite::{params, Connection};
+use serde_json::Value;
+
+use crate::{Error, Id, Result, Store};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchKind {
+    Task,
+    Project,
+    Collection,
+    Note,
+}
+
+impl SearchKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            SearchKind::Task => "task",
+            SearchKind::Project => "project",
+            SearchKind::Collection => "collection",
+            SearchKind::Note => "note",
+        }
+    }
+
+    fn parse(s: &str) -> Result<SearchKind> {
+        Ok(match s {
+            "task" => SearchKind::Task,
+            "project" => SearchKind::Project,
+            "collection" => SearchKind::Collection,
+            "note" => SearchKind::Note,
+            other => return Err(Error::Validation(format!("unknown search kind: {other}"))),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchHit {
+    pub kind: SearchKind,
+    pub id: Id,
+    pub title: String,
+    pub snippet: String,
+    /// The row itself is archived, or (for a task) its project is.
+    pub archived: bool,
+}
+
+/// What to index for a row of `table`: kind, title and body.
+pub(crate) fn search_doc(table: &str, row: &Value) -> Option<(SearchKind, String, String)> {
+    let text = |k: &str| row.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    match table {
+        "tasks" => Some((SearchKind::Task, text("title"), text("description_md"))),
+        "projects" => Some((SearchKind::Project, text("name"), text("description_md"))),
+        "collections" => Some((SearchKind::Collection, text("name"), String::new())),
+        _ => None,
+    }
+}
+
+fn kind_of_table(table: &str) -> Option<SearchKind> {
+    search_doc(table, &Value::Null).map(|(k, _, _)| k)
+}
+
+/// Removes the row's entry (if any) and, when `row` is given, indexes it again.
+pub(crate) fn reindex(conn: &Connection, table: &str, id: Id, row: Option<&Value>) -> Result<()> {
+    let Some(kind) = kind_of_table(table) else {
+        return Ok(());
+    };
+    conn.execute(
+        "DELETE FROM search_index WHERE kind = ?1 AND entity_id = ?2",
+        params![kind.as_str(), id],
+    )?;
+    if let Some((kind, title, body)) = row.and_then(|r| search_doc(table, r)) {
+        conn.execute(
+            "INSERT INTO search_index (kind, entity_id, title, body) VALUES (?1, ?2, ?3, ?4)",
+            params![kind.as_str(), id, title, body],
+        )?;
+    }
+    Ok(())
+}
+
+/// Every term quoted and prefix-matched; implicit AND. `None` for a blank query.
+fn match_expr(query: &str) -> Option<String> {
+    let terms: Vec<String> = query
+        .split_whitespace()
+        .map(|t| format!("\"{}\"*", t.replace('"', "\"\"")))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+impl Store {
+    /// Prefix search ignoring case and accents. Non-archived hits first, then by relevance.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+        let Some(expr) = match_expr(query) else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT search_index.kind, search_index.entity_id, search_index.title,
+                    snippet(search_index, -1, '[', ']', '…', 12),
+                    CASE search_index.kind
+                        WHEN 'task' THEN t.archived_at IS NOT NULL OR tp.archived_at IS NOT NULL
+                        WHEN 'project' THEN p.archived_at IS NOT NULL
+                        ELSE 0
+                    END AS arch
+             FROM search_index
+             LEFT JOIN tasks t ON search_index.kind = 'task' AND t.id = search_index.entity_id
+             LEFT JOIN projects tp ON tp.id = t.scope
+             LEFT JOIN projects p ON search_index.kind = 'project' AND p.id = search_index.entity_id
+             WHERE search_index MATCH ?1
+             ORDER BY arch, bm25(search_index)
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![expr, limit as i64], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, bool>(4)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (kind, id, title, snippet, archived) = row?;
+            Ok(SearchHit {
+                kind: SearchKind::parse(&kind)?,
+                id: id
+                    .parse()
+                    .map_err(|_| Error::Validation(format!("bad id in index: {id}")))?,
+                title,
+                snippet,
+                archived,
+            })
+        })
+        .collect()
+    }
+}

@@ -344,6 +344,7 @@ impl Tx<'_> {
         )?;
         // Record the row as stored (after column affinity), i.e. what reads return.
         let stored = get_json(&self.tx, table, id)?.ok_or_else(|| not_found(table, id))?;
+        crate::search::reindex(&self.tx, table, id, Some(&stored))?;
         self.push_event(table, id, "*", None, Some(&stored))
     }
 
@@ -393,6 +394,8 @@ impl Tx<'_> {
         if old == new {
             return Ok(());
         }
+        let row = get_json(&self.tx, table, id)?;
+        crate::search::reindex(&self.tx, table, id, row.as_ref())?;
         self.push_event(table, id, field, Some(&old), Some(&new))
     }
 
@@ -402,6 +405,7 @@ impl Tx<'_> {
         let row = get_json(&self.tx, table, id)?.ok_or_else(|| not_found(table, id))?;
         self.tx
             .execute(&format!("DELETE FROM {} WHERE id = ?1", quote(table)), [id])?;
+        crate::search::reindex(&self.tx, table, id, None)?;
         self.push_event(table, id, "*", Some(&row), None)?;
         Ok(row)
     }
