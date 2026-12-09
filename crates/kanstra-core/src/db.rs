@@ -6,7 +6,10 @@ use serde::{de::DeserializeOwned, Serialize};
 use crate::{Error, Result};
 
 /// Ordered list of migrations. Adding one is a one-line change: append an `include_str!`.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_meta.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_meta.sql"),
+    include_str!("../migrations/0002_events_collections.sql"),
+];
 
 /// Who is performing operations on the store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,11 +18,27 @@ pub enum Origin {
     Mcp,
 }
 
+impl Origin {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Origin::User => "user",
+            Origin::Mcp => "mcp",
+        }
+    }
+
+    pub(crate) fn parse(s: &str) -> Result<Origin> {
+        match s {
+            "user" => Ok(Origin::User),
+            "mcp" => Ok(Origin::Mcp),
+            other => Err(Error::Validation(format!("unknown origin: {other}"))),
+        }
+    }
+}
+
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
     data_dir: PathBuf,
-    #[allow(dead_code)] // consumed by later tasks (activity log)
-    origin: Origin,
+    pub(crate) origin: Origin,
 }
 
 impl Store {
