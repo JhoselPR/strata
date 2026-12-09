@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::model::phase::default_phases;
 use crate::model::{ensure_writable, non_empty, sort_at};
-use crate::{ts, Collection, Error, Id, Result, Row, Scope, Store, Task};
+use crate::{ts, Collection, Error, Id, Result, Row, Scope, Store, Task, Theme};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Link {
@@ -34,8 +34,8 @@ pub struct Project {
     pub description_md: String,
     pub links: Vec<Link>,
     pub facts: Vec<Fact>,
-    /// Placeholder until Task 13 defines `Theme`.
-    pub theme: Option<Value>,
+    /// `None` means the default theme.
+    pub theme: Option<Theme>,
     pub next_number: u32,
     #[serde(with = "crate::ts")]
     pub created_at: DateTime<Utc>,

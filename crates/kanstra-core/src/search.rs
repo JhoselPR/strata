@@ -54,6 +54,7 @@ pub(crate) fn search_doc(table: &str, row: &Value) -> Option<(SearchKind, String
         "tasks" => Some((SearchKind::Task, text("title"), text("description_md"))),
         "projects" => Some((SearchKind::Project, text("name"), text("description_md"))),
         "collections" => Some((SearchKind::Collection, text("name"), String::new())),
+        "notes" => Some((SearchKind::Note, text("title"), text("body_md"))),
         _ => None,
     }
 }

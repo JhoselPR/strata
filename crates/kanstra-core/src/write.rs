@@ -33,6 +33,7 @@ const TABLES: &[(&str, &[&str])] = &[
     ("people", &[]),
     ("checklist_items", &[]),
     ("dependencies", &[]),
+    ("notes", &[]),
 ];
 
 fn known_table(table: &str) -> Result<&'static str> {
@@ -559,6 +560,7 @@ mod tests {
             crate::Dependency::JSON_COLUMNS,
             json_columns(crate::Dependency::TABLE)
         );
+        assert_eq!(crate::Note::JSON_COLUMNS, json_columns(crate::Note::TABLE));
     }
 
     #[test]

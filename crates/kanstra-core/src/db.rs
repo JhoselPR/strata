@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_checklist_deps.sql"),
     include_str!("../migrations/0006_redo.sql"),
     include_str!("../migrations/0007_search.sql"),
+    include_str!("../migrations/0008_notes.sql"),
 ];
 
 /// Who is performing operations on the store.

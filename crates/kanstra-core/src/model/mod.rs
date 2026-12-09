@@ -4,10 +4,12 @@ pub mod checklist;
 pub mod collection;
 pub mod dependency;
 pub mod label;
+pub mod note;
 pub mod person;
 pub mod phase;
 pub mod project;
 pub mod task;
+pub mod theme;
 
 use crate::{Error, Id, Project, Result, Scope, Task, Tx};
 
