@@ -103,3 +103,16 @@ pub fn seed(dir: &std::path::Path) -> Seed {
         gen1,
     }
 }
+
+/// Calls a tool through `tools/call` and returns the result object
+/// (`content`, `structuredContent`, `isError`).
+pub fn call(server: &Server, tool: &str, args: Value) -> Value {
+    let resp = rpc(
+        server,
+        "tools/call",
+        json!({"name": tool, "arguments": args}),
+    );
+    resp.get("result")
+        .unwrap_or_else(|| panic!("no result for {tool}: {resp}"))
+        .clone()
+}

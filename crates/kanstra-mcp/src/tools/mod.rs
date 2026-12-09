@@ -2,6 +2,7 @@
 
 pub mod args;
 pub mod errors;
+pub mod read;
 pub mod view;
 
 use chrono::{Local, NaiveDate, NaiveDateTime};
@@ -55,6 +56,7 @@ pub struct Tool {
 /// Every tool the server exposes. Later tasks add one line per module, e.g.
 /// `all.extend(read::tools());`.
 pub fn all_tools() -> Vec<Tool> {
-    let all: Vec<Tool> = Vec::new();
+    let mut all: Vec<Tool> = Vec::new();
+    all.extend(read::tools());
     all
 }

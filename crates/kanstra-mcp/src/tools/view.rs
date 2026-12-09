@@ -4,10 +4,11 @@ use super::errors::from_core;
 use super::ToolError;
 use chrono::NaiveDate;
 use kanstra_core::{
-    Collection, DependencyKind, Fact, Link, Note, Priority, Project, ReminderSetting, Scope, Store,
-    Task,
+    Collection, DependencyKind, Fact, Label, Link, Note, Phase, Priority, Project, ReminderSetting,
+    Scope, Store, Task,
 };
 use serde::Serialize;
+use std::collections::HashMap;
 
 type R<T> = Result<T, ToolError>;
 
@@ -136,46 +137,79 @@ fn scope_name(store: &Store, scope: Scope) -> R<String> {
     })
 }
 
+struct ScopeInfo {
+    key: String,
+    phases: Vec<Phase>,
+    labels: Vec<Label>,
+}
+
+/// Maps tasks to views, fetching phases, labels, project keys and people once
+/// per scope (and once per call) instead of once per task.
+pub fn task_views(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
+    let people = store.list_people().map_err(from_core)?;
+    let mut scopes: HashMap<String, ScopeInfo> = HashMap::new();
+    let mut out = Vec::with_capacity(tasks.len());
+    for t in tasks {
+        let key = t.scope.to_string();
+        if !scopes.contains_key(&key) {
+            // The display-id prefix ("CX", or the General key) is the same for the whole scope.
+            let first = store.display_id(t).map_err(from_core)?;
+            let prefix = first
+                .rsplit_once('-')
+                .map_or(first.as_str(), |(k, _)| k)
+                .to_owned();
+            let info = ScopeInfo {
+                key: prefix,
+                phases: store.phases(t.scope).map_err(from_core)?,
+                labels: store.list_labels(t.scope).map_err(from_core)?,
+            };
+            scopes.insert(key.clone(), info);
+        }
+        let info = &scopes[&key];
+        let phase = info.phases.iter().find(|p| p.id == t.phase_id);
+        out.push(TaskView {
+            id: t.id.to_string(),
+            display_id: format!("{}-{}", info.key, t.number),
+            title: t.title.clone(),
+            description: t.description_md.clone(),
+            project: match t.scope {
+                Scope::General => None,
+                Scope::Project(_) => Some(info.key.clone()),
+            },
+            phase: phase.map(|p| p.name.clone()).unwrap_or_default(),
+            phase_done: phase.is_some_and(|p| p.done),
+            priority: priority_name(t.priority),
+            labels: t
+                .label_ids
+                .iter()
+                .filter_map(|id| {
+                    info.labels
+                        .iter()
+                        .find(|l| l.id == *id)
+                        .map(|l| l.name.clone())
+                })
+                .collect(),
+            assignee: t
+                .assignee_id
+                .and_then(|id| people.iter().find(|p| p.id == id))
+                .map(|p| p.name.clone()),
+            start_date: t.start_date.map(date_text),
+            due_date: t.due_date.map(date_text),
+            pinned: t.pinned,
+            archived: t.archived_at.is_some(),
+            reminder: reminder_text(t.reminder),
+            snoozed_until: t
+                .snoozed_until
+                .map(|d| d.format("%Y-%m-%dT%H:%M").to_string()),
+        });
+    }
+    Ok(out)
+}
+
 pub fn task_view(store: &Store, t: &Task) -> R<TaskView> {
-    let phases = store.phases(t.scope).map_err(from_core)?;
-    let phase = phases.iter().find(|p| p.id == t.phase_id);
-    let labels = store.list_labels(t.scope).map_err(from_core)?;
-    let assignee = match t.assignee_id {
-        Some(id) => store
-            .list_people()
-            .map_err(from_core)?
-            .into_iter()
-            .find(|p| p.id == id)
-            .map(|p| p.name),
-        None => None,
-    };
-    Ok(TaskView {
-        id: t.id.to_string(),
-        display_id: store.display_id(t).map_err(from_core)?,
-        title: t.title.clone(),
-        description: t.description_md.clone(),
-        project: match t.scope {
-            Scope::General => None,
-            Scope::Project(_) => Some(scope_name(store, t.scope)?),
-        },
-        phase: phase.map(|p| p.name.clone()).unwrap_or_default(),
-        phase_done: phase.is_some_and(|p| p.done),
-        priority: priority_name(t.priority),
-        labels: t
-            .label_ids
-            .iter()
-            .filter_map(|id| labels.iter().find(|l| l.id == *id).map(|l| l.name.clone()))
-            .collect(),
-        assignee,
-        start_date: t.start_date.map(date_text),
-        due_date: t.due_date.map(date_text),
-        pinned: t.pinned,
-        archived: t.archived_at.is_some(),
-        reminder: reminder_text(t.reminder),
-        snoozed_until: t
-            .snoozed_until
-            .map(|d| d.format("%Y-%m-%dT%H:%M").to_string()),
-    })
+    Ok(task_views(store, std::slice::from_ref(t))?
+        .pop()
+        .expect("one view per task"))
 }
 
 pub fn task_detail(store: &Store, t: &Task) -> R<TaskDetailView> {
