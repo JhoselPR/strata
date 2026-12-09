@@ -250,3 +250,16 @@ fn quick_add_without_title_writes_nothing() {
     assert!(s.list_labels(Scope::General).unwrap().is_empty());
     assert_eq!(s.undo().unwrap(), None);
 }
+
+#[test]
+fn trailing_punctuation_is_not_part_of_values() {
+    let q = parse_quick_add("Llamar a #bug. @ana, >revisión! #ui?! #. y", today());
+    assert_eq!(q.labels, vec!["bug", "ui"]);
+    assert_eq!(q.assignee.as_deref(), Some("ana"));
+    assert_eq!(q.phase.as_deref(), Some("revisión"));
+    assert_eq!(q.title, "Llamar a #. y");
+    let q = parse_quick_add("x @ana; >hecho: #a:b", today());
+    assert_eq!(q.assignee.as_deref(), Some("ana"));
+    assert_eq!(q.phase.as_deref(), Some("hecho"));
+    assert_eq!(q.labels, vec!["a:b"]);
+}

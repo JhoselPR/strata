@@ -8,6 +8,9 @@ use crate::model::{ensure_writable, non_empty};
 use crate::text::normalize;
 use crate::{Id, Label, NewTask, Person, Phase, Priority, Result, Scope, Store, Task, Tx};
 
+/// Stripped from the end of `#label`, `@person` and unquoted `>phase` values.
+const TRAILING_PUNCTUATION: &[char] = &[',', '.', ';', ':', '!', '?'];
+
 /// Color given to labels created on the fly.
 const NEW_LABEL_COLOR: &str = "#6B7280";
 
@@ -100,15 +103,17 @@ pub fn parse_quick_add(input: &str, today: NaiveDate) -> QuickAdd {
             }
         };
         let mut consumed = false;
+        // Sentence punctuation after a name is not part of it: "#bug." → "bug".
+        let name = rest.trim_end_matches(TRAILING_PUNCTUATION);
         match sigil {
-            '#' if !rest.is_empty() => {
-                if !q.labels.iter().any(|l| normalize(l) == normalize(rest)) {
-                    q.labels.push(rest.to_owned());
+            '#' if !name.is_empty() => {
+                if !q.labels.iter().any(|l| normalize(l) == normalize(name)) {
+                    q.labels.push(name.to_owned());
                 }
                 consumed = true;
             }
-            '@' if !rest.is_empty() => {
-                q.assignee = Some(rest.to_owned());
+            '@' if !name.is_empty() => {
+                q.assignee = Some(name.to_owned());
                 consumed = true;
             }
             '!' => {
@@ -152,8 +157,8 @@ pub fn parse_quick_add(input: &str, today: NaiveDate) -> QuickAdd {
                     consumed = true;
                 }
             }
-            '>' if !rest.is_empty() => {
-                q.phase = Some(rest.to_owned());
+            '>' if !name.is_empty() => {
+                q.phase = Some(name.to_owned());
                 consumed = true;
             }
             _ => {}
