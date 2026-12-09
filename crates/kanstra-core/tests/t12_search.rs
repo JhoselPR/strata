@@ -204,3 +204,20 @@ fn existing_database_is_backfilled_on_reopen() {
     assert_eq!(s.search("backfill", 10).unwrap().len(), 1);
     assert_eq!(s.search("colección", 10).unwrap().len(), 1);
 }
+
+#[test]
+fn notes_of_archived_project_are_archived() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let p = project(&mut s, "Viaje", "VJ");
+    s.create_note(Scope::Project(p.id), "Pasaporte").unwrap();
+    s.create_note(Scope::General, "Pasaporte viejo").unwrap();
+    s.archive_project(p.id).unwrap();
+    let hits = s.search("pasaporte", 10).unwrap();
+    assert_eq!(
+        hits.iter()
+            .map(|h| (h.title.as_str(), h.archived))
+            .collect::<Vec<_>>(),
+        vec![("Pasaporte viejo", false), ("Pasaporte", true)]
+    );
+}

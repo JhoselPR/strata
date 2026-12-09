@@ -43,7 +43,7 @@ pub struct SearchHit {
     pub id: Id,
     pub title: String,
     pub snippet: String,
-    /// The row itself is archived, or (for a task) its project is.
+    /// The row itself is archived, or (for a task or note) its project is.
     pub archived: bool,
 }
 
@@ -102,12 +102,15 @@ impl Store {
                     CASE search_index.kind
                         WHEN 'task' THEN t.archived_at IS NOT NULL OR tp.archived_at IS NOT NULL
                         WHEN 'project' THEN p.archived_at IS NOT NULL
+                        WHEN 'note' THEN np.archived_at IS NOT NULL
                         ELSE 0
                     END AS arch
              FROM search_index
              LEFT JOIN tasks t ON search_index.kind = 'task' AND t.id = search_index.entity_id
              LEFT JOIN projects tp ON tp.id = t.scope
              LEFT JOIN projects p ON search_index.kind = 'project' AND p.id = search_index.entity_id
+             LEFT JOIN notes n ON search_index.kind = 'note' AND n.id = search_index.entity_id
+             LEFT JOIN projects np ON np.id = n.scope
              WHERE search_index MATCH ?1
              ORDER BY arch, bm25(search_index)
              LIMIT ?2",
