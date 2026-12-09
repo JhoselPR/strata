@@ -50,6 +50,18 @@ pub fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, ToolError> {
     }
 }
 
+/// An optional count from 0 to `max`, `default` when absent.
+pub fn opt_count(args: &Value, key: &str, default: u32, max: u32) -> Result<u32, ToolError> {
+    match get(args, key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_u64()
+            .filter(|n| *n <= u64::from(max))
+            .map(|n| n as u32)
+            .ok_or_else(|| bad(format!("argument {key} must be an integer from 0 to {max}"))),
+    }
+}
+
 /// An optional array of strings.
 pub fn opt_str_list(args: &Value, key: &str) -> Result<Option<Vec<String>>, ToolError> {
     match get(args, key) {

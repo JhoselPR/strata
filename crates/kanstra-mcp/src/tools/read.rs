@@ -10,6 +10,11 @@ use kanstra_core::{Origin, Scope, SearchKind, TaskQuery};
 use serde_json::{json, Value};
 
 const SCOPE_HELP: &str = "\"general\" or a project key such as CX (any case) or its UUID.";
+/// Page size bounds of `list_tasks`, and the most results `search` returns.
+const LIST_DEFAULT: u32 = 50;
+const LIST_MAX: u32 = 200;
+const SEARCH_DEFAULT: u32 = 20;
+const SEARCH_MAX: u32 = 100;
 
 fn schema(properties: Value, required: &[&str]) -> Value {
     json!({
@@ -26,7 +31,7 @@ fn day_text(d: NaiveDate) -> String {
 
 fn search(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let query = req_str(args, "query")?;
-    let limit = opt_u32(args, "limit")?.unwrap_or(20) as usize;
+    let limit = opt_count(args, "limit", SEARCH_DEFAULT, SEARCH_MAX)? as usize;
     let store = ctx.store()?;
     let hits = store.search(query, limit).map_err(from_core)?;
     let mut items = Vec::with_capacity(hits.len());
@@ -106,6 +111,8 @@ fn list_tasks(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let this_week = opt_bool(args, "this_week")?.unwrap_or(false);
     let pinned_only = opt_bool(args, "pinned_only")?.unwrap_or(false);
     let include_archived = opt_bool(args, "include_archived")?.unwrap_or(false);
+    let limit = opt_count(args, "limit", LIST_DEFAULT, LIST_MAX)? as usize;
+    let offset = opt_u32(args, "offset")?.unwrap_or(0) as usize;
     if scope_arg.is_none() && (phase.is_some() || !labels.is_empty()) {
         return Err(ToolError::InvalidArgs(
             "phase and labels need a scope: pass scope as \"general\" or a project key".into(),
@@ -128,7 +135,14 @@ fn list_tasks(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         include_archived,
     };
     let tasks = store.list_tasks(&query).map_err(from_core)?;
-    Ok(json!({ "items": task_views(&store, &tasks)? }))
+    let total = tasks.len();
+    let page: Vec<_> = tasks.into_iter().skip(offset).take(limit).collect();
+    Ok(json!({
+        "items": task_rows(&store, &page)?,
+        "total": total,
+        "offset": offset,
+        "truncated": offset + page.len() < total,
+    }))
 }
 
 fn get_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
@@ -237,7 +251,7 @@ pub fn tools() -> Vec<Tool> {
             input_schema: schema(
                 json!({
                     "query": {"type": "string", "description": "Words to search for."},
-                    "limit": {"type": "integer", "minimum": 0, "description": "Maximum number of results (default 20)."},
+                    "limit": {"type": "integer", "minimum": 0, "maximum": SEARCH_MAX, "description": format!("Maximum number of results (default {SEARCH_DEFAULT}, at most {SEARCH_MAX}; a larger value is an error).")},
                 }),
                 &["query"],
             ),
@@ -277,7 +291,7 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "list_tasks",
-            description: "Lists tasks with phase, labels, assignee and dates; without scope it covers General and all non-archived projects. Tasks are identified by display ids such as CX-14.",
+            description: "Lists tasks with phase, labels, assignee and dates (no description: use get_task); without scope it covers General and all non-archived projects. Tasks are identified by display ids such as CX-14. Paged: returns {items, total, offset, truncated}; when truncated is true, call again with offset = offset + the number of items.",
             input_schema: schema(
                 json!({
                     "scope": {"type": "string", "description": SCOPE_HELP},
@@ -287,6 +301,8 @@ pub fn tools() -> Vec<Tool> {
                     "this_week": {"type": "boolean", "description": "Only tasks scheduled this week or overdue."},
                     "pinned_only": {"type": "boolean", "description": "Only pinned tasks."},
                     "include_archived": {"type": "boolean", "description": "Also include archived tasks and tasks of archived projects."},
+                    "limit": {"type": "integer", "minimum": 0, "maximum": LIST_MAX, "description": format!("Page size (default {LIST_DEFAULT}, at most {LIST_MAX}; a larger value is an error).")},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Number of matching tasks to skip (default 0)."},
                 }),
                 &[],
             ),

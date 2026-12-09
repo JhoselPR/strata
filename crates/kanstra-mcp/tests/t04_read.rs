@@ -308,3 +308,81 @@ fn reads_write_nothing() {
     // The newest undo target is still the user's own last action.
     assert_eq!(st.undo().unwrap().as_deref(), Some("Crear nota"));
 }
+
+#[test]
+fn list_tasks_pages_and_omits_descriptions() {
+    let t = new_server();
+    let s = seed(t.dir.path());
+    {
+        let mut st = Store::open(t.dir.path(), Origin::User).unwrap();
+        st.update_task(
+            s.cx1.id,
+            TaskPatch {
+                description_md: Some("long text".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for i in 0..57 {
+            st.create_task(kanstra_core::NewTask {
+                title: format!("Bulk {i}"),
+                ..Default::default()
+            })
+            .unwrap();
+        }
+    }
+    // 3 seeded + 57 = 60 tasks; the default page is 50.
+    let r = call(&t.server, "list_tasks", json!({}));
+    let v = ok(&r);
+    assert_eq!(v["items"].as_array().unwrap().len(), 50);
+    assert_eq!(v["total"], 60);
+    assert_eq!(v["offset"], 0);
+    assert_eq!(v["truncated"], true);
+    assert!(
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x.get("description").is_none()),
+        "list rows carry no description"
+    );
+    let r = call(&t.server, "list_tasks", json!({"limit": 25, "offset": 50}));
+    let v = ok(&r);
+    assert_eq!(v["items"].as_array().unwrap().len(), 10);
+    assert_eq!(v["total"], 60);
+    assert_eq!(v["offset"], 50);
+    assert_eq!(v["truncated"], false);
+    let r = call(&t.server, "list_tasks", json!({"limit": 2, "offset": 1}));
+    let v = ok(&r);
+    assert_eq!(v["items"].as_array().unwrap().len(), 2);
+    assert_eq!(v["truncated"], true);
+    // get_task still has the description.
+    let r = call(&t.server, "get_task", json!({"task": "CX-1"}));
+    assert_eq!(ok(&r)["task"]["description"], "long text");
+}
+
+#[test]
+fn list_and_search_limits_are_bounded() {
+    let t = new_server();
+    seed(t.dir.path());
+    let r = call(&t.server, "list_tasks", json!({"limit": 201}));
+    assert_eq!(r["isError"], true);
+    let m = r["content"][0]["text"].as_str().unwrap();
+    assert!(m.contains("limit") && m.contains("200"), "{m}");
+    ok(&call(&t.server, "list_tasks", json!({"limit": 200})));
+    let r = call(&t.server, "search", json!({"query": "Fix", "limit": 101}));
+    assert_eq!(r["isError"], true);
+    let m = r["content"][0]["text"].as_str().unwrap();
+    assert!(m.contains("limit") && m.contains("100"), "{m}");
+    ok(&call(
+        &t.server,
+        "search",
+        json!({"query": "Fix", "limit": 100}),
+    ));
+    // The schemas state the bounds.
+    let list = common::rpc(&t.server, "tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    let schema = |n: &str| tools.iter().find(|x| x["name"] == n).unwrap()["inputSchema"].clone();
+    assert_eq!(schema("list_tasks")["properties"]["limit"]["maximum"], 200);
+    assert_eq!(schema("search")["properties"]["limit"]["maximum"], 100);
+}

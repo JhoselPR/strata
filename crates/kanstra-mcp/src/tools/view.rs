@@ -17,7 +17,9 @@ pub struct TaskView {
     pub id: String,
     pub display_id: String,
     pub title: String,
-    pub description: String,
+    /// `None` in list rows (`task_rows`); full views always carry it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub project: Option<String>,
     pub phase: String,
     pub phase_done: bool,
@@ -171,7 +173,7 @@ pub fn task_views(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
             id: t.id.to_string(),
             display_id: format!("{}-{}", info.key, t.number),
             title: t.title.clone(),
-            description: t.description_md.clone(),
+            description: Some(t.description_md.clone()),
             project: match t.scope {
                 Scope::General => None,
                 Scope::Project(_) => Some(info.key.clone()),
@@ -204,6 +206,15 @@ pub fn task_views(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
         });
     }
     Ok(out)
+}
+
+/// Like `task_views`, without descriptions: the shape of list rows.
+pub fn task_rows(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
+    let mut rows = task_views(store, tasks)?;
+    for r in &mut rows {
+        r.description = None;
+    }
+    Ok(rows)
 }
 
 pub fn task_view(store: &Store, t: &Task) -> R<TaskView> {
