@@ -1,4 +1,4 @@
-use crate::Id;
+use crate::{Id, Violation};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -10,9 +10,8 @@ pub enum Error {
     InvalidKey(String),
     #[error("duplicate key: {0}")]
     DuplicateKey(String),
-    // Placeholder: Task 6 replaces `String` with the real `Violation` type.
     #[error("rule violation: {0:?}")]
-    RuleViolation(Vec<String>),
+    RuleViolation(Vec<Violation>),
     #[error("dependency cycle")]
     DependencyCycle,
     #[error("has dependents: {0:?}")]

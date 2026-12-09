@@ -4,13 +4,13 @@ use std::fmt;
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::model::label::ensure_scope;
 use crate::model::task::Task;
 use crate::model::{non_empty, sort_at, validate_color};
 use crate::text::normalize;
-use crate::{Error, Id, Result, Row, Store, Tx};
+use crate::{Error, Id, PhaseRules, Result, Row, Store, Tx};
 
 /// Where tasks and phases live: the General space or one project.
 /// Stored as TEXT: `"general"` or the project's id.
@@ -57,13 +57,8 @@ pub struct Phase {
     pub sort: f64,
     pub done: bool,
     pub hidden: bool,
-    /// Placeholder until Task 6 defines `PhaseRules`.
-    #[serde(default = "empty_rules")]
-    pub rules: Value,
-}
-
-fn empty_rules() -> Value {
-    Value::Object(Default::default())
+    #[serde(default)]
+    pub rules: PhaseRules,
 }
 
 impl Row for Phase {
@@ -94,7 +89,7 @@ pub(crate) fn default_phases(scope: Scope) -> Vec<Phase> {
             sort: (i + 1) as f64,
             done: *done,
             hidden: false,
-            rules: empty_rules(),
+            rules: PhaseRules::default(),
         })
         .collect()
 }
@@ -175,7 +170,7 @@ impl Store {
                 sort: sort_at(&sorts, sorts.len()),
                 done: false,
                 hidden: false,
-                rules: empty_rules(),
+                rules: PhaseRules::default(),
             };
             tx.insert(&phase)?;
             Ok(phase)
@@ -261,7 +256,40 @@ impl Store {
                 tx.update::<Task>(task.id, "phase_id", json!(target.id))?;
                 tx.update::<Task>(task.id, "sort", json!(last))?;
             }
+            for other in siblings.iter().filter(|p| p.id != id) {
+                if other.rules.only_from.contains(&id) {
+                    let mut rules = other.rules.clone();
+                    rules.only_from.retain(|p| *p != id);
+                    tx.update::<Phase>(other.id, "rules", json!(rules))?;
+                }
+            }
             tx.delete::<Phase>(id)
+        })
+    }
+
+    /// Replaces a phase's rules. `only_from` must name other phases of the same scope.
+    pub fn set_phase_rules(&mut self, id: Id, rules: PhaseRules) -> Result<Phase> {
+        if rules.wip_limit == Some(0) {
+            return Err(Error::Validation(
+                "wip_limit must be at least 1 (use None for no limit)".into(),
+            ));
+        }
+        self.write("Reglas de fase", |tx| {
+            let phase = tx.get::<Phase>(id)?;
+            for from in &rules.only_from {
+                if *from == id {
+                    return Err(Error::Validation(
+                        "only_from cannot include the phase itself".into(),
+                    ));
+                }
+                if tx.get::<Phase>(*from)?.scope != phase.scope {
+                    return Err(Error::Validation(format!(
+                        "phase {from} belongs to another scope"
+                    )));
+                }
+            }
+            tx.update::<Phase>(id, "rules", json!(rules))?;
+            tx.get(id)
         })
     }
 }

@@ -33,7 +33,9 @@ fn check_defaults(phases: &[kanstra_core::Phase]) {
     assert_eq!(colors, ["#9CA3AF", "#3B82F6", "#22C55E"]);
     let done: Vec<_> = phases.iter().map(|p| p.done).collect();
     assert_eq!(done, [false, false, true]);
-    assert!(phases.iter().all(|p| !p.hidden && p.rules == json!({})));
+    assert!(phases
+        .iter()
+        .all(|p| !p.hidden && p.rules == kanstra_core::PhaseRules::default()));
 }
 
 #[test]
