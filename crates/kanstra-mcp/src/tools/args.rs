@@ -121,14 +121,24 @@ fn looks_like_display_id(s: &str) -> bool {
     }
 }
 
-/// A UUID, or a display id like `CX-14` (any case).
-pub fn resolve_task(store: &Store, s: &str) -> Result<Task, ToolError> {
+/// A required argument that must be a UUID (notes, checklist items, dependencies).
+pub fn uuid_arg(args: &Value, key: &str) -> Result<Id, ToolError> {
+    let v = req_str(args, key)?.trim();
+    v.parse::<Id>()
+        .map_err(|_| bad(format!("argument {key} must be a UUID (got '{v}')")))
+}
+
+/// A UUID, or a display id like `CX-14` (any case). `arg` is the argument's
+/// name, used in the error when `s` is neither.
+pub fn resolve_task(store: &Store, arg: &str, s: &str) -> Result<Task, ToolError> {
     let s = s.trim();
     if let Ok(id) = s.parse::<Id>() {
         return store.task(id).map_err(from_core);
     }
     if !looks_like_display_id(s) {
-        return Err(bad("expected a task id like CX-14 or a UUID".into()));
+        return Err(bad(format!(
+            "argument {arg}: expected a task id like CX-14 or a UUID (got '{s}')"
+        )));
     }
     store.task_by_display_id(s).map_err(from_core)
 }
@@ -147,12 +157,19 @@ pub fn resolve_project(store: &Store, s: &str) -> Result<Project, ToolError> {
         .ok_or_else(|| not_found("projects", s))
 }
 
-/// `"general"` (any case) or a project.
+/// `"general"` or its key `"GEN"` (any case), or a project.
 pub fn resolve_scope(store: &Store, s: &str) -> Result<Scope, ToolError> {
-    if s.trim().eq_ignore_ascii_case("general") {
+    let t = s.trim();
+    if t.eq_ignore_ascii_case("general") || t.eq_ignore_ascii_case("gen") {
         return Ok(Scope::General);
     }
-    Ok(Scope::Project(resolve_project(store, s)?.id))
+    match resolve_project(store, t) {
+        Ok(p) => Ok(Scope::Project(p.id)),
+        Err(ToolError::Failed(m)) => Err(ToolError::Failed(format!(
+            "{m} (a scope is \"general\" or a project key)"
+        ))),
+        Err(e) => Err(e),
+    }
 }
 
 fn join<'a>(names: impl Iterator<Item = &'a String>) -> String {

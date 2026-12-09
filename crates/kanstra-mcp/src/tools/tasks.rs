@@ -232,7 +232,7 @@ fn update_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         &["title", "description", "priority", "labels", "pinned"],
     )?;
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let label_ids = match opt_str_list(args, "labels")? {
         Some(names) => Some(resolve_labels(&store, task.scope, &names)?),
         None => None,
@@ -264,11 +264,11 @@ fn move_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let before = opt_str(args, "before")?;
     let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let phase_id = resolve_phase(&store, task.scope, phase)?;
     let before_id = match before {
         Some(b) => {
-            let other = resolve_task(&store, b)?;
+            let other = resolve_task(&store, "before", b)?;
             if other.scope != task.scope {
                 return Err(invalid(
                     "argument before must be a task in the same project (or General) as the moved task"
@@ -296,7 +296,7 @@ fn complete_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let done = store
         .complete_task(task.id, force)
         .map_err(|e| from_core_in(&store, e))?;
@@ -309,7 +309,7 @@ fn move_task_to_project(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let phase = opt_str(args, "phase")?;
     let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let scope = resolve_scope(&store, target)?;
     let phase_id = phase.map(|n| resolve_phase(&store, scope, n)).transpose()?;
     let old_display = display_or_uuid(&store, &task);
@@ -331,7 +331,7 @@ fn archive_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let force = opt_bool(args, "force")?.unwrap_or(false);
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let archived = store
         .archive_task(task.id, force)
         .map_err(|e| from_core_in(&store, e))?;
@@ -341,7 +341,7 @@ fn archive_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 fn restore_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let restored = store
         .restore_task(task.id)
         .map_err(|e| from_core_in(&store, e))?;

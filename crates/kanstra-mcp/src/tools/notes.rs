@@ -4,7 +4,7 @@ use super::args::*;
 use super::errors::{created_but_failed, from_core_in};
 use super::view::*;
 use super::{Ctx, Tool, ToolError};
-use kanstra_core::{Id, NotePatch};
+use kanstra_core::NotePatch;
 use serde_json::{json, Value};
 
 const SCOPE_HELP: &str = "\"general\" or a project key such as CX (any case) or its UUID.";
@@ -60,10 +60,7 @@ fn create_note(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 }
 
 fn update_note(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
-    let id = req_str(args, "note")?
-        .trim()
-        .parse::<Id>()
-        .map_err(|_| ToolError::InvalidArgs("argument note must be a UUID".into()))?;
+    let id = uuid_arg(args, "note")?;
     let title = opt_str(args, "title")?;
     let body = opt_str(args, "body")?;
     if title.is_none() && body.is_none() {

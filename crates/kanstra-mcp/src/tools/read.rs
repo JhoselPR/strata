@@ -148,7 +148,7 @@ fn list_tasks(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 fn get_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     to_json(task_detail(&store, &task)?)
 }
 
@@ -197,11 +197,7 @@ fn list_notes(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 }
 
 fn get_note(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
-    let id = req_str(args, "note")?;
-    let id = id
-        .trim()
-        .parse()
-        .map_err(|_| ToolError::InvalidArgs("expected a note UUID".into()))?;
+    let id = uuid_arg(args, "note")?;
     let store = ctx.store()?;
     let note = store.note(id).map_err(from_core)?;
     to_json(note_view(&store, &note)?)
@@ -221,7 +217,7 @@ fn list_people(ctx: &Ctx, _args: &Value) -> Result<Value, ToolError> {
 fn task_history(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let id = req_str(args, "task")?;
     let store = ctx.store()?;
-    let task = resolve_task(&store, id)?;
+    let task = resolve_task(&store, "task", id)?;
     let items: Vec<Value> = store
         .history(task.id)
         .map_err(from_core)?

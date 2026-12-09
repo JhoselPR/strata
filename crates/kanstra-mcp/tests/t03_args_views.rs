@@ -31,15 +31,25 @@ fn failed(e: ToolError) -> String {
 fn bad_identifiers_give_clear_errors() {
     let (_d, _s, store) = setup();
     assert_eq!(
-        invalid(resolve_task(&store, "CX14").unwrap_err()),
-        "expected a task id like CX-14 or a UUID"
+        invalid(resolve_task(&store, "task", "CX14").unwrap_err()),
+        "argument task: expected a task id like CX-14 or a UUID (got 'CX14')"
     );
     assert_eq!(
-        failed(resolve_task(&store, "ZZ-1").unwrap_err()),
+        invalid(resolve_task(&store, "before", " x ").unwrap_err()),
+        "argument before: expected a task id like CX-14 or a UUID (got 'x')"
+    );
+    let m = failed(resolve_scope(&store, "ZZ").unwrap_err());
+    assert!(m.contains("ZZ") && m.contains("\"general\""), "{m}");
+    assert_eq!(
+        invalid(uuid_arg(&json!({"note": "x"}), "note").unwrap_err()),
+        "argument note must be a UUID (got 'x')"
+    );
+    assert_eq!(
+        failed(resolve_task(&store, "task", "ZZ-1").unwrap_err()),
         "task not found: ZZ-1"
     );
     assert_eq!(
-        failed(resolve_task(&store, "CX-99").unwrap_err()),
+        failed(resolve_task(&store, "task", "CX-99").unwrap_err()),
         "task not found: CX-99"
     );
     assert_eq!(
@@ -48,7 +58,7 @@ fn bad_identifiers_give_clear_errors() {
     );
     let u = "0192f3a0-0000-7000-8000-000000000000";
     assert_eq!(
-        failed(resolve_task(&store, u).unwrap_err()),
+        failed(resolve_task(&store, "task", u).unwrap_err()),
         format!("task not found: {u}")
     );
     assert_eq!(
@@ -60,10 +70,12 @@ fn bad_identifiers_give_clear_errors() {
 #[test]
 fn display_id_case_insensitive() {
     let (_d, s, store) = setup();
-    assert_eq!(resolve_task(&store, "cx-2").unwrap().id, s.cx2.id);
-    assert_eq!(resolve_task(&store, "gen-1").unwrap().id, s.gen1.id);
+    assert_eq!(resolve_task(&store, "task", "cx-2").unwrap().id, s.cx2.id);
+    assert_eq!(resolve_task(&store, "task", "gen-1").unwrap().id, s.gen1.id);
     assert_eq!(
-        resolve_task(&store, &s.cx1.id.to_string()).unwrap().id,
+        resolve_task(&store, "task", &s.cx1.id.to_string())
+            .unwrap()
+            .id,
         s.cx1.id
     );
     assert_eq!(resolve_project(&store, "cx").unwrap().id, s.project);
@@ -72,6 +84,8 @@ fn display_id_case_insensitive() {
         "CX"
     );
     assert_eq!(resolve_scope(&store, "General").unwrap(), Scope::General);
+    assert_eq!(resolve_scope(&store, "GEN").unwrap(), Scope::General);
+    assert_eq!(resolve_scope(&store, " gen ").unwrap(), Scope::General);
     assert_eq!(
         resolve_scope(&store, "cx").unwrap(),
         Scope::Project(s.project)

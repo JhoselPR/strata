@@ -233,3 +233,60 @@ fn snooze_sets_until() {
     );
     err_text(&r);
 }
+
+#[test]
+fn malformed_ids_name_the_argument_and_value() {
+    let t = new_server();
+    seed(t.dir.path());
+    let cases = [
+        (
+            "get_note",
+            json!({"note": "x"}),
+            "argument note must be a UUID (got 'x')",
+        ),
+        (
+            "update_note",
+            json!({"note": "x", "title": "t"}),
+            "argument note must be a UUID (got 'x')",
+        ),
+        (
+            "set_checklist_item",
+            json!({"item": "x", "done": true}),
+            "argument item must be a UUID (got 'x')",
+        ),
+        (
+            "set_dependency_resolved",
+            json!({"dependency": "x", "resolved": true}),
+            "argument dependency must be a UUID (got 'x')",
+        ),
+        (
+            "get_task",
+            json!({"task": "x"}),
+            "argument task: expected a task id like CX-14 or a UUID (got 'x')",
+        ),
+        (
+            "move_task",
+            json!({"task": "CX-1", "phase": "Hecho", "before": "x"}),
+            "argument before: expected a task id like CX-14 or a UUID (got 'x')",
+        ),
+        (
+            "add_dependency",
+            json!({"task": "CX-1", "on_task": "x"}),
+            "argument on_task: expected a task id like CX-14 or a UUID (got 'x')",
+        ),
+    ];
+    for (tool, args, want) in cases {
+        assert_eq!(err_text(&call(&t.server, tool, args)), want, "{tool}");
+    }
+}
+
+#[test]
+fn store_open_errors_are_mapped() {
+    // A data dir that is a regular file cannot be opened.
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("not-a-dir");
+    std::fs::write(&file, b"x").unwrap();
+    let server = kanstra_mcp::Server::new(file);
+    let m = err_text(&call(&server, "list_people", json!({})));
+    assert!(m.starts_with("storage error: "), "{m}");
+}

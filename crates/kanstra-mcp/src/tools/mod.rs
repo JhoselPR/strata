@@ -44,7 +44,7 @@ impl Ctx {
     }
 
     pub fn store(&self) -> Result<Store, ToolError> {
-        Store::open(&self.data_dir, Origin::Mcp).map_err(|e| ToolError::Failed(format!("{e}")))
+        Store::open(&self.data_dir, Origin::Mcp).map_err(errors::from_core)
     }
 }
 

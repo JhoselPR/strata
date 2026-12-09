@@ -29,18 +29,11 @@ fn detail_json(store: &Store, task: Id) -> Result<Value, ToolError> {
         .map_err(|e| ToolError::Failed(format!("internal error: {e}")))
 }
 
-fn uuid(args: &Value, key: &str) -> Result<Id, ToolError> {
-    req_str(args, key)?
-        .trim()
-        .parse::<Id>()
-        .map_err(|_| invalid(format!("argument {key} must be a UUID")))
-}
-
 fn add_checklist_item(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let task = req_str(args, "task")?;
     let text = req_str(args, "text")?;
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, task)?;
+    let task = resolve_task(&store, "task", task)?;
     let item = store
         .add_checklist_item(task.id, text)
         .map_err(|e| from_core_in(&store, e))?;
@@ -48,7 +41,7 @@ fn add_checklist_item(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 }
 
 fn set_checklist_item(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
-    let id = uuid(args, "item")?;
+    let id = uuid_arg(args, "item")?;
     let done = opt_bool(args, "done")?;
     let text = opt_str(args, "text")?;
     if done.is_none() && text.is_none() {
@@ -91,7 +84,7 @@ fn add_dependency(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         return Err(invalid("note is only valid together with person".into()));
     }
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, task)?;
+    let task = resolve_task(&store, "task", task)?;
     let new = if let Some(name) = person {
         NewDependency::Person {
             person_id: resolve_person(&store, name)?,
@@ -102,7 +95,7 @@ fn add_dependency(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
             text: text.to_owned(),
         }
     } else {
-        let other = resolve_task(&store, on_task.expect("one target is given"))?;
+        let other = resolve_task(&store, "on_task", on_task.expect("one target is given"))?;
         NewDependency::Task { task_id: other.id }
     };
     let dep = store
@@ -112,7 +105,7 @@ fn add_dependency(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
 }
 
 fn set_dependency_resolved(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
-    let id = uuid(args, "dependency")?;
+    let id = uuid_arg(args, "dependency")?;
     let resolved = opt_bool(args, "resolved")?
         .ok_or_else(|| invalid("missing required argument: resolved".into()))?;
     let mut store = ctx.store()?;
@@ -147,7 +140,7 @@ fn set_reminder(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let task = req_str(args, "task")?;
     let setting = reminder_setting(args)?;
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, task)?;
+    let task = resolve_task(&store, "task", task)?;
     let patch = TaskPatch {
         reminder: Some(setting),
         ..Default::default()
@@ -163,7 +156,7 @@ fn snooze_reminder(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let until = datetime(args, "until")?
         .ok_or_else(|| invalid("missing required argument: until".into()))?;
     let mut store = ctx.store()?;
-    let task = resolve_task(&store, task)?;
+    let task = resolve_task(&store, "task", task)?;
     let updated = store
         .snooze_reminder(task.id, until)
         .map_err(|e| from_core_in(&store, e))?;
