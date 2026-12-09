@@ -327,3 +327,15 @@ fn invalid_utf8_line_is_a_parse_error() {
     assert!(r2.get("result").is_some());
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn readme_names_every_tool() {
+    let readme = include_str!("../README.md");
+    for tool in kanstra_mcp::tools::all_tools() {
+        assert!(
+            readme.contains(&format!("`{}`", tool.name)),
+            "README does not mention tool {}",
+            tool.name
+        );
+    }
+}

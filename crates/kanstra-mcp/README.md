@@ -43,9 +43,9 @@ claude mcp add kanstra -- /Applications/Kanstra.app/Contents/MacOS/kanstra-mcp
 
 Read-only:
 
-- `search`, `list_projects`, `get_project`, `list_collections`, `list_tasks`,
-  `get_task`, `list_notes`, `get_note`, `list_people`, and the other lookup
-  tools reported by `tools/list`.
+- `search`, `list_collections`, `list_projects`, `get_project`, `list_tasks`,
+  `get_task`, `calendar_week`, `list_notes`, `get_note`, `list_people`,
+  `task_history`.
 
 Write:
 
