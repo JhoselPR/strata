@@ -6,7 +6,7 @@ use super::errors::from_core;
 use super::view::*;
 use super::{Ctx, Tool, ToolError};
 use chrono::{Datelike, Duration, NaiveDate};
-use kanstra_core::{Origin, Scope, SearchKind, TaskQuery};
+use kanstra_core::{Origin, Scope, SearchKind, Store, TaskQuery};
 use serde_json::{json, Value};
 
 const SCOPE_HELP: &str = "\"general\" or a project key such as CX (any case) or its UUID.";
@@ -52,6 +52,9 @@ fn search(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         if h.kind == SearchKind::Task {
             let task = store.task(h.id).map_err(from_core)?;
             item["display_id"] = json!(store.display_id(&task).map_err(from_core)?);
+        }
+        if h.kind == SearchKind::Project {
+            item["key"] = json!(store.project(h.id).map_err(from_core)?.key);
         }
         items.push(item);
     }
@@ -99,6 +102,17 @@ fn get_project(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     to_json(project_view(&store, &project, ctx.today)?)
 }
 
+/// The key of `scope` when it is an archived project.
+fn archived_key(store: &Store, scope: Option<Scope>) -> Result<Option<String>, ToolError> {
+    Ok(match scope {
+        Some(Scope::Project(id)) => {
+            let p = store.project(id).map_err(from_core)?;
+            p.archived_at.is_some().then_some(p.key)
+        }
+        _ => None,
+    })
+}
+
 fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ToolError> {
     serde_json::to_value(v).map_err(|e| ToolError::Failed(format!("internal error: {e}")))
 }
@@ -120,10 +134,19 @@ fn list_tasks(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     }
     let store = ctx.store()?;
     let scope = scope_arg.map(|s| resolve_scope(&store, s)).transpose()?;
+    if let (Some(key), false) = (archived_key(&store, scope)?, include_archived) {
+        return Err(ToolError::InvalidArgs(format!(
+            "project {key} is archived; pass include_archived: true"
+        )));
+    }
     let phase_id = match (scope, phase) {
         (Some(sc), Some(name)) => Some(resolve_phase(&store, sc, name)?),
         _ => None,
     };
+    if let Some(sc) = scope {
+        // Only to refuse unknown names; the query matches labels by name.
+        resolve_labels(&store, sc, &labels)?;
+    }
     let assignee_id = assignee.map(|n| resolve_person(&store, n)).transpose()?;
     let query = TaskQuery {
         scope,
@@ -157,6 +180,11 @@ fn calendar_week(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
     let scope_arg = opt_str(args, "scope")?;
     let store = ctx.store()?;
     let scope = scope_arg.map(|s| resolve_scope(&store, s)).transpose()?;
+    if let Some(key) = archived_key(&store, scope)? {
+        return Err(ToolError::InvalidArgs(format!(
+            "project {key} is archived and its tasks are not on the calendar; use list_tasks with scope {key} and include_archived: true"
+        )));
+    }
     let found = store.calendar_week(scope, day).map_err(from_core)?;
     let monday = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
     let mut items = Vec::with_capacity(found.len());
@@ -243,7 +271,7 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "search",
-            description: "Full-text search over tasks, projects, collections and notes; returns matching items with a snippet, and tasks also carry their display id such as CX-14.",
+            description: "Full-text search over tasks, projects, collections and notes; returns matching items with a snippet; tasks also carry their display id such as CX-14, and projects their key.",
             input_schema: schema(
                 json!({
                     "query": {"type": "string", "description": "Words to search for."},
@@ -292,11 +320,11 @@ pub fn tools() -> Vec<Tool> {
                 json!({
                     "scope": {"type": "string", "description": SCOPE_HELP},
                     "phase": {"type": "string", "description": "Phase name or unique prefix; requires scope."},
-                    "labels": {"type": "array", "items": {"type": "string"}, "description": "Label names the task must all have; requires scope."},
+                    "labels": {"type": "array", "items": {"type": "string"}, "description": "Names of existing labels of the scope that the task must all have; requires scope."},
                     "assignee": {"type": "string", "description": "Name of a person the task is assigned to."},
                     "this_week": {"type": "boolean", "description": "Only tasks scheduled this week or overdue."},
                     "pinned_only": {"type": "boolean", "description": "Only pinned tasks."},
-                    "include_archived": {"type": "boolean", "description": "Also include archived tasks and tasks of archived projects."},
+                    "include_archived": {"type": "boolean", "description": "Also include archived tasks and tasks of archived projects; required when scope is an archived project."},
                     "limit": {"type": "integer", "minimum": 0, "maximum": LIST_MAX, "description": format!("Page size (default {LIST_DEFAULT}, at most {LIST_MAX}; a larger value is an error).")},
                     "offset": {"type": "integer", "minimum": 0, "description": "Number of matching tasks to skip (default 0)."},
                 }),
@@ -319,7 +347,7 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "calendar_week",
-            description: "Returns the tasks scheduled in the Monday to Sunday week containing a date, as display id, title, from, to and done.",
+            description: "Returns the tasks scheduled in the Monday to Sunday week containing a date, as display id, title, from, to and done. Archived projects are not on the calendar (an archived project as scope is an error).",
             input_schema: schema(
                 json!({
                     "date": {"type": "string", "description": "Any day of the week, as YYYY-MM-DD (default today)."},

@@ -26,6 +26,7 @@ fn search_finds_task_with_display_id() {
     let r = call(&t.server, "search", json!({"query": "cortex"}));
     let it = items(&r);
     assert_eq!(it[0]["kind"], "project");
+    assert_eq!(it[0]["key"], "CX");
     assert!(it[0].get("display_id").is_none());
     let r = call(&t.server, "search", json!({"query": "Fix", "limit": 0}));
     assert!(items(&r).is_empty());
@@ -120,7 +121,12 @@ fn list_tasks_filters_by_scope_phase_labels_and_week() {
         "list_tasks",
         json!({"scope": "CX", "labels": ["nope"]}),
     );
-    assert!(ids(&r).is_empty());
+    assert_eq!(r["isError"], true);
+    let m = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        m.contains("unknown label 'nope'") && m.contains("bug"),
+        "{m}"
+    );
     let r = call(&t.server, "list_tasks", json!({"this_week": true}));
     assert_eq!(ids(&r), vec!["CX-2"]);
     let r = call(&t.server, "list_tasks", json!({"assignee": "ana"}));
@@ -221,13 +227,26 @@ fn archived_project_readable_and_marked() {
     let r = call(&t.server, "get_task", json!({"task": "CX-1"}));
     assert_eq!(ok(&r)["task"]["display_id"], "CX-1");
     let r = call(&t.server, "list_tasks", json!({"scope": "CX"}));
-    assert!(items(&r).is_empty());
+    assert_eq!(r["isError"], true);
+    assert_eq!(
+        r["content"][0]["text"],
+        "project CX is archived; pass include_archived: true"
+    );
     let r = call(
         &t.server,
         "list_tasks",
         json!({"scope": "CX", "include_archived": true}),
     );
     assert_eq!(items(&r).len(), 2);
+    assert_eq!(items(&r)[0]["project_archived"], true);
+    let r = call(&t.server, "calendar_week", json!({"scope": "cx"}));
+    assert_eq!(r["isError"], true);
+    let m = r["content"][0]["text"].as_str().unwrap();
+    assert!(m.starts_with("project CX is archived"), "{m}");
+    let r = call(&t.server, "search", json!({"query": "cortex"}));
+    assert_eq!(items(&r)[0]["kind"], "project");
+    assert_eq!(items(&r)[0]["key"], "CX");
+    assert_eq!(items(&r)[0]["archived"], true);
     let r = call(&t.server, "list_notes", json!({"scope": "CX"}));
     assert_eq!(items(&r)[0]["title"], "Plan");
     let id = items(&r)[0]["id"].as_str().unwrap().to_owned();

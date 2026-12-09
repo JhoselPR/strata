@@ -21,6 +21,8 @@ pub struct TaskView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub project: Option<String>,
+    /// The task's project is archived (read-only); always false in General.
+    pub project_archived: bool,
     pub phase: String,
     pub phase_done: bool,
     pub priority: &'static str,
@@ -141,6 +143,7 @@ fn scope_name(store: &Store, scope: Scope) -> R<String> {
 
 struct ScopeInfo {
     key: String,
+    archived: bool,
     phases: Vec<Phase>,
     labels: Vec<Label>,
 }
@@ -160,8 +163,13 @@ pub fn task_views(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
                 .rsplit_once('-')
                 .map_or(first.as_str(), |(k, _)| k)
                 .to_owned();
+            let archived = match t.scope {
+                Scope::General => false,
+                Scope::Project(id) => store.project(id).map_err(from_core)?.archived_at.is_some(),
+            };
             let info = ScopeInfo {
                 key: prefix,
+                archived,
                 phases: store.phases(t.scope).map_err(from_core)?,
                 labels: store.list_labels(t.scope).map_err(from_core)?,
             };
@@ -178,6 +186,7 @@ pub fn task_views(store: &Store, tasks: &[Task]) -> R<Vec<TaskView>> {
                 Scope::General => None,
                 Scope::Project(_) => Some(info.key.clone()),
             },
+            project_archived: info.archived,
             phase: phase.map(|p| p.name.clone()).unwrap_or_default(),
             phase_done: phase.is_some_and(|p| p.done),
             priority: priority_name(t.priority),

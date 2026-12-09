@@ -97,6 +97,9 @@ fn archived_projects_resolve() {
     let (_d, s, mut store) = setup();
     store.archive_project(s.project).unwrap();
     assert_eq!(resolve_project(&store, "CX").unwrap().id, s.project);
+    let v = serde_json::to_value(task_view(&store, &s.cx1).unwrap()).unwrap();
+    assert_eq!(v["project_archived"], true);
+    assert_eq!(v["archived"], false);
 }
 
 #[test]
@@ -141,8 +144,10 @@ fn task_view_shape() {
     assert_eq!(v["project"], "CX");
     assert_eq!(v["reminder"], "default");
     assert_eq!(v["archived"], false);
+    assert_eq!(v["project_archived"], false);
     let g = serde_json::to_value(task_view(&store, &s.gen1).unwrap()).unwrap();
     assert!(g["project"].is_null());
+    assert_eq!(g["project_archived"], false);
     assert_eq!(g["display_id"], "GEN-1");
 }
 
