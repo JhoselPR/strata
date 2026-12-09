@@ -456,3 +456,32 @@ fn undo_ignores_updated_at_bumped_by_other_origin() {
     assert_eq!(now.priority, Priority::High, "MCP change kept");
     assert_eq!(now.updated_at, by_claude.updated_at, "not rewound");
 }
+
+/// Undoing a move to another scope must not collide with numbers the target
+/// handed out to someone else since: the move always parks at 0 on the way.
+#[test]
+fn undo_move_to_scope_after_other_origin_took_old_number_in_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    let (_, cx) = project(&mut user, "CX");
+    let (_, bb) = project(&mut user, "BB");
+    let mut last = task(&mut user, cx, "cx1");
+    for i in 2..=5 {
+        last = task(&mut user, cx, &format!("cx{i}"));
+    }
+    task(&mut user, bb, "bb1");
+    task(&mut user, bb, "bb2");
+    let moved = user.move_task_to_scope(last.id, bb, None).unwrap();
+    assert_eq!(user.display_id(&moved).unwrap(), "BB-3");
+    assert_eq!(task(&mut mcp, bb, "bb4").number, 4);
+    assert_eq!(task(&mut mcp, bb, "bb5").number, 5);
+
+    assert_eq!(
+        user.undo().unwrap().as_deref(),
+        Some("Mover tarea a otro ámbito")
+    );
+    let back = user.task(last.id).unwrap();
+    assert_eq!(user.display_id(&back).unwrap(), "CX-5");
+    assert_eq!(content(back), content(last));
+}

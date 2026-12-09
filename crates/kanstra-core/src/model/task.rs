@@ -500,28 +500,13 @@ impl Store {
             }
             let sort = place(&column(tx, phase_id, Some(id))?, None)?;
             let number = take_number(tx, target)?;
-            // (scope, number) is unique and updates are per field: order them so no
-            // intermediate state collides, parking the number at 0 (never used) if needed.
-            let taken = |tx: &Tx<'_>, scope: Scope, n: u32| -> Result<bool> {
-                Ok(!tx
-                    .query::<Task>("scope = ?1 AND number = ?2", &[&scope.to_string(), &n])?
-                    .is_empty())
-            };
-            if taken(tx, target, before.number)? {
-                if taken(tx, before.scope, number)? {
-                    // Park at 0, a reserved slot (task numbers start at 1), move scope,
-                    // then take the real number: (old,0) -> (target,0) -> (target,n).
-                    tx.update::<Task>(id, "number", json!(0))?;
-                    tx.update::<Task>(id, "scope", json!(target))?;
-                    tx.update::<Task>(id, "number", json!(number))?;
-                } else {
-                    tx.update::<Task>(id, "number", json!(number))?;
-                    tx.update::<Task>(id, "scope", json!(target))?;
-                }
-            } else {
-                tx.update::<Task>(id, "scope", json!(target))?;
-                tx.update::<Task>(id, "number", json!(number))?;
-            }
+            // (scope, number) is unique and updates are per field. Always park the
+            // number at 0, a reserved slot (task numbers start at 1):
+            // (old, n) -> (old, 0) -> (target, 0) -> (target, m). Replayed backwards
+            // or forwards, no step can meet a number handed out since by anyone.
+            tx.update::<Task>(id, "number", json!(0))?;
+            tx.update::<Task>(id, "scope", json!(target))?;
+            tx.update::<Task>(id, "number", json!(number))?;
             tx.update::<Task>(id, "phase_id", json!(phase_id))?;
             tx.update::<Task>(id, "sort", json!(sort))?;
             tx.update::<Task>(id, "label_ids", json!(label_ids))?;
