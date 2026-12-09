@@ -3,6 +3,7 @@
 pub mod args;
 pub mod details;
 pub mod errors;
+pub mod notes;
 pub mod read;
 pub mod tasks;
 pub mod view;
@@ -62,5 +63,6 @@ pub fn all_tools() -> Vec<Tool> {
     all.extend(read::tools());
     all.extend(tasks::tools());
     all.extend(details::tools());
+    all.extend(notes::tools());
     all
 }

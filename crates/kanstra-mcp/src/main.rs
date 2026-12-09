@@ -27,8 +27,17 @@ fn main() {
     let server = Server::new(data_dir);
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    let mut input = stdin.lock();
+    let mut buf: Vec<u8> = Vec::new();
+    loop {
+        buf.clear();
+        // Raw bytes, decoded lossily: a line that is not UTF-8 becomes a parse
+        // error response instead of ending the server.
+        match input.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let line = String::from_utf8_lossy(&buf).into_owned();
         if line.trim().is_empty() {
             continue;
         }
