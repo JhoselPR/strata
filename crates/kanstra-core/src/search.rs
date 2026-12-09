@@ -190,3 +190,76 @@ impl Store {
         .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::write::get_json;
+    use crate::{NewCollection, NewProject, NewTask, Origin, ProjectPatch};
+    use serde_json::json;
+
+    /// `is_indexed` must name exactly the fields `search_doc` reads, or a write
+    /// would skip a needed reindex (or do a useless one).
+    #[test]
+    fn is_indexed_matches_search_doc() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(dir.path(), Origin::User).unwrap();
+        let c = s
+            .create_collection(NewCollection {
+                name: "C".into(),
+                symbol: "folder".into(),
+                color: "#3B82F6".into(),
+            })
+            .unwrap();
+        let p = s
+            .create_project(NewProject {
+                collection_id: c.id,
+                name: "P".into(),
+                key: "PP".into(),
+                symbol: "rocket".into(),
+            })
+            .unwrap();
+        s.update_project(
+            p.id,
+            ProjectPatch {
+                links: Some(vec![crate::Link {
+                    title: "a".into(),
+                    url: "b".into(),
+                }]),
+                facts: Some(vec![crate::Fact {
+                    key: "c".into(),
+                    value: "d".into(),
+                }]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let t = s
+            .create_task(NewTask {
+                title: "T".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let n = s.create_note(crate::Scope::General, "N").unwrap();
+        for (table, id) in [
+            ("collections", c.id),
+            ("projects", p.id),
+            ("tasks", t.id),
+            ("notes", n.id),
+        ] {
+            let row = get_json(&s.conn, table, id).unwrap().unwrap();
+            let doc = search_doc(table, &row);
+            for field in row.as_object().unwrap().keys() {
+                let mut changed = row.clone();
+                changed[field] = match &row[field] {
+                    Value::Array(_) => {
+                        json!([{"title": "x", "url": "x", "key": "x", "value": "x"}])
+                    }
+                    _ => json!("otro valor"),
+                };
+                let differs = search_doc(table, &changed) != doc;
+                assert_eq!(is_indexed(table, field), differs, "{table}.{field}");
+            }
+        }
+    }
+}
