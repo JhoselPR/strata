@@ -81,9 +81,6 @@ pub struct Task {
 impl Row for Task {
     const TABLE: &'static str = "tasks";
     const JSON_COLUMNS: &'static [&'static str] = &["label_ids", "reminder"];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

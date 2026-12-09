@@ -64,9 +64,6 @@ pub struct Phase {
 impl Row for Phase {
     const TABLE: &'static str = "phases";
     const JSON_COLUMNS: &'static [&'static str] = &["rules"];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 /// Name, color and `done` of the phases every scope starts with, in order.

@@ -254,17 +254,20 @@ pub fn prune_backups(dest: &Path, today: NaiveDate) -> Result<Vec<PathBuf>> {
     Ok(removed)
 }
 
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static FAIL_AT_STEP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// Test seam: makes the n-th (0-based) filesystem step of the next restore on
 /// this thread fail with an I/O error.
+#[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn fail_restore_at_step_for_tests(step: Option<usize>) {
     FAIL_AT_STEP.with(|c| c.set(step));
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn step() -> Result<()> {
     FAIL_AT_STEP.with(|c| match c.get() {
         Some(0) => {
@@ -277,4 +280,10 @@ fn step() -> Result<()> {
         }
         None => Ok(()),
     })
+}
+
+/// A no-op outside tests: restore steps only fail for real.
+#[cfg(not(any(test, feature = "test-support")))]
+fn step() -> Result<()> {
+    Ok(())
 }

@@ -44,9 +44,6 @@ pub struct Project {
 impl Row for Project {
     const TABLE: &'static str = "projects";
     const JSON_COLUMNS: &'static [&'static str] = &["links", "facts", "theme"];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

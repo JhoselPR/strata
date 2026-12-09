@@ -18,9 +18,6 @@ pub struct Person {
 impl Row for Person {
     const TABLE: &'static str = "people";
     const JSON_COLUMNS: &'static [&'static str] = &[];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 fn ensure_unique(tx: &Tx<'_>, name: &str, except: Option<Id>) -> Result<()> {

@@ -18,9 +18,6 @@ pub struct Label {
 impl Row for Label {
     const TABLE: &'static str = "labels";
     const JSON_COLUMNS: &'static [&'static str] = &[];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 fn ensure_unique(tx: &Tx<'_>, scope: Scope, name: &str, except: Option<Id>) -> Result<()> {

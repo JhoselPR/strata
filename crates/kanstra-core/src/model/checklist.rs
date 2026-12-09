@@ -18,9 +18,6 @@ pub struct ChecklistItem {
 impl Row for ChecklistItem {
     const TABLE: &'static str = "checklist_items";
     const JSON_COLUMNS: &'static [&'static str] = &[];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 /// Sort keys of the task's items other than `except`, ascending.

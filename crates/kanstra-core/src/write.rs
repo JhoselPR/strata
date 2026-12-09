@@ -18,7 +18,6 @@ pub trait Row: Serialize + DeserializeOwned {
     const TABLE: &'static str;
     /// Columns stored as JSON text (must match the crate's table registry).
     const JSON_COLUMNS: &'static [&'static str];
-    fn id(&self) -> Id;
 }
 
 /// Tables `Tx` may touch, with the columns that hold JSON text.
@@ -487,6 +486,18 @@ impl Tx<'_> {
 impl Store {
     /// Runs `f` in one transaction and one new undo group. If `f` fails, nothing
     /// is written. A write that records no events leaves no undo group behind.
+    #[cfg(not(feature = "test-support"))]
+    pub(crate) fn write<T>(
+        &mut self,
+        label: &str,
+        f: impl FnOnce(&mut Tx<'_>) -> Result<T>,
+    ) -> Result<T> {
+        self.write_as(GroupKind::Action, label, f)
+    }
+
+    /// `write`, open to the crate's own integration tests (`test-support`).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
     pub fn write<T>(&mut self, label: &str, f: impl FnOnce(&mut Tx<'_>) -> Result<T>) -> Result<T> {
         self.write_as(GroupKind::Action, label, f)
     }

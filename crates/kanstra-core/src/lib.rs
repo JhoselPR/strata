@@ -17,7 +17,9 @@ mod ts;
 mod undo;
 mod write;
 
-pub use backup::{fail_restore_at_step_for_tests, prune_backups};
+#[cfg(feature = "test-support")]
+pub use backup::fail_restore_at_step_for_tests;
+pub use backup::prune_backups;
 pub use db::{Origin, Store};
 pub use error::{Error, Result};
 pub use export::{ExportScope, ImportReport};
@@ -38,4 +40,9 @@ pub use quick_add::{parse_quick_add, QuickAdd, ResolvedQuickAdd};
 pub use reminders::{ReminderSetting, ScheduledReminder};
 pub use rules::{PhaseRules, RequiredField, Violation};
 pub use search::{SearchHit, SearchKind};
+// The raw write API is internal: the app and the MCP server go through `Store`
+// methods. The crate's own integration tests reach it with `test-support`.
+#[cfg(feature = "test-support")]
 pub use write::{Row, Tx};
+#[cfg(not(feature = "test-support"))]
+pub(crate) use write::{Row, Tx};

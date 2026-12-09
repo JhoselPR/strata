@@ -33,9 +33,6 @@ pub struct Dependency {
 impl Row for Dependency {
     const TABLE: &'static str = "dependencies";
     const JSON_COLUMNS: &'static [&'static str] = &[];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

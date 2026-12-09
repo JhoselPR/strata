@@ -21,9 +21,6 @@ pub struct Collection {
 impl Row for Collection {
     const TABLE: &'static str = "collections";
     const JSON_COLUMNS: &'static [&'static str] = &[];
-    fn id(&self) -> Id {
-        self.id
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

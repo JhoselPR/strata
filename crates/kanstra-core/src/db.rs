@@ -2,7 +2,7 @@ use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::de::DeserializeOwned;
 
 use crate::{Error, Result};
 
@@ -124,6 +124,7 @@ impl Store {
     }
 
     /// Reads an integer connection pragma; for tests only (pragmas are per-connection).
+    #[cfg(feature = "test-support")]
     #[doc(hidden)]
     pub fn pragma_i64(&self, name: &str) -> i64 {
         self.conn
@@ -146,7 +147,11 @@ impl Store {
             .transpose()
     }
 
-    pub fn set_setting<T: Serialize>(&mut self, key: &str, v: &T) -> Result<()> {
+    /// Writes a raw setting with no event and no undo group; for tests only (the
+    /// app uses the typed setters, which are recorded and undoable).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn set_setting<T: serde::Serialize>(&mut self, key: &str, v: &T) -> Result<()> {
         let json = serde_json::to_string(v)?;
         self.conn.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
