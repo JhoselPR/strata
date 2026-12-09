@@ -89,6 +89,15 @@ impl Store {
             .query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
+    /// `PRAGMA data_version`: changes whenever *another* connection commits to the
+    /// file (never for this store's own writes). Poll it to refresh after the MCP
+    /// server writes. Read-only.
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))?)
+    }
+
     /// Reads an integer connection pragma; for tests only (pragmas are per-connection).
     #[doc(hidden)]
     pub fn pragma_i64(&self, name: &str) -> i64 {
