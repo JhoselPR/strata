@@ -477,8 +477,45 @@ fn import_rejects_newer_version_and_writes_nothing() {
         assert_eq!(snapshot(&dst), before);
     }
 
+    // A task number at the end of u32 leaves no next number for the project.
+    let mut last = doc.clone();
+    let i = last["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|t| t["scope"] != json!("general"))
+        .unwrap();
+    last["tasks"][i]["number"] = json!(u32::MAX);
+    let p = write_json(out.path(), &last);
+    assert!(matches!(dst.import(&p), Err(Error::Validation(_))));
+    assert_eq!(snapshot(&dst), before);
+
     // The last undoable action is still the user's own.
     assert_eq!(dst.undo().unwrap().as_deref(), Some("Crear colección"));
+}
+
+#[test]
+fn import_with_exhausted_general_counter_writes_nothing() {
+    let (a, b, out) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let mut src = open(a.path());
+    task(&mut src, Scope::General, "general");
+    let path = src.export(ExportScope::All, out.path(), false).unwrap();
+    let mut dst = open(b.path());
+    collection(&mut dst, "Existente");
+    rusqlite::Connection::open(b.path().join("kanstra.db"))
+        .unwrap()
+        .execute(
+            "UPDATE settings SET value = '4294967295' WHERE key = 'general_next_number'",
+            [],
+        )
+        .unwrap();
+    let before = snapshot(&dst);
+    assert!(matches!(dst.import(&path), Err(Error::Validation(_))));
+    assert_eq!(snapshot(&dst), before);
 }
 
 #[test]

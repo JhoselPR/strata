@@ -196,18 +196,25 @@ fn ensure_phase_in_scope(tx: &Tx<'_>, phase_id: Id, scope: Scope) -> Result<()> 
     Ok(())
 }
 
+/// The task number after `n`; `Validation` once a scope's numbers run out
+/// (numbers are never reused, so there is no wrapping around).
+pub(crate) fn next_number(n: u32) -> Result<u32> {
+    n.checked_add(1)
+        .ok_or_else(|| Error::Validation("no task numbers left in this scope".into()))
+}
+
 /// Takes the scope's next task number and advances the counter, inside the
 /// caller's write so two creates never share a number.
 fn take_number(tx: &mut Tx<'_>, scope: Scope) -> Result<u32> {
     match scope {
         Scope::General => {
             let n = tx.setting::<u32>(GENERAL_COUNTER)?.unwrap_or(1);
-            tx.set_setting(GENERAL_COUNTER, &(n + 1))?;
+            tx.set_setting(GENERAL_COUNTER, &next_number(n)?)?;
             Ok(n)
         }
         Scope::Project(id) => {
             let n = tx.get::<Project>(id)?.next_number;
-            tx.update::<Project>(id, "next_number", json!(n + 1))?;
+            tx.update::<Project>(id, "next_number", json!(next_number(n)?))?;
             Ok(n)
         }
     }

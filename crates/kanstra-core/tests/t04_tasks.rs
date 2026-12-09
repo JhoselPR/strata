@@ -367,3 +367,30 @@ fn dates_must_be_within_1900_and_2200() {
     }
     assert_eq!(store.task(t.id).unwrap(), t);
 }
+
+#[test]
+fn exhausted_task_counters_are_a_validation_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let scope = project(&mut store, "CX");
+    let conn = rusqlite::Connection::open(dir.path().join("kanstra.db")).unwrap();
+    conn.execute_batch(
+        "UPDATE projects SET next_number = 4294967295;
+         UPDATE settings SET value = '4294967295' WHERE key = 'general_next_number';",
+    )
+    .unwrap();
+    for scope in [scope, Scope::General] {
+        let r = store.create_task(NewTask {
+            scope,
+            title: "x".into(),
+            ..Default::default()
+        });
+        assert!(matches!(r, Err(Error::Validation(_))), "{scope:?}: {r:?}");
+    }
+    let other = project(&mut store, "BB");
+    let t = task(&mut store, other, "x");
+    assert!(matches!(
+        store.move_task_to_scope(t.id, scope, None),
+        Err(Error::Validation(_))
+    ));
+}

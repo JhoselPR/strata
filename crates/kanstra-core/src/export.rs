@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::note::task_link_spans;
 use crate::model::project::validate_key;
-use crate::model::task::{validate_date_range, GENERAL_COUNTER, GENERAL_KEY};
+use crate::model::task::{next_number, validate_date_range, GENERAL_COUNTER, GENERAL_KEY};
 use crate::model::theme::{check_theme_values, general_theme_in, set_general_theme_in};
 use crate::model::{non_empty, validate_color};
 use crate::text::normalize;
@@ -667,7 +667,7 @@ fn apply(tx: &mut Tx<'_>, doc: Document) -> Result<ImportReport> {
     general_tasks.sort_by_key(|t| t.number);
     for t in &general_tasks {
         general_numbers.insert(t.id, counter);
-        counter += 1;
+        counter = next_number(counter)?;
     }
     let links = LinkMap {
         keys: doc
@@ -706,7 +706,7 @@ fn apply(tx: &mut Tx<'_>, doc: Document) -> Result<ImportReport> {
             key: new_keys[&p.id].clone(),
             sort,
             description_md: rewrite_links(&p.description_md, &links),
-            next_number: p.next_number.max(max_number + 1),
+            next_number: p.next_number.max(next_number(max_number)?),
             ..p.clone()
         })?;
     }
