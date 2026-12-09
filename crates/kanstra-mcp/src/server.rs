@@ -150,17 +150,32 @@ fn error_result(msg: &str) -> Value {
     json!({"content": [{"type": "text", "text": msg}], "isError": true})
 }
 
-/// `--data-dir <path>` > `KANSTRA_DATA_DIR` > `$HOME/Library/Application Support/Kanstra`.
+/// `--data-dir <path>` (or `--data-dir=<path>`) > `KANSTRA_DATA_DIR` >
+/// `$HOME/Library/Application Support/Kanstra`. Any other argument is an error.
 pub fn resolve_data_dir(
     args: &[String],
     env: Option<String>,
     home: Option<String>,
 ) -> Result<PathBuf, String> {
-    if let Some(i) = args.iter().position(|a| a == "--data-dir") {
-        return match args.get(i + 1) {
-            Some(p) if !p.is_empty() => Ok(PathBuf::from(p)),
-            _ => Err("--data-dir requires a path".to_string()),
+    let mut flag: Option<String> = None;
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        let value = if a == "--data-dir" {
+            rest.next().cloned().unwrap_or_default()
+        } else if let Some(v) = a.strip_prefix("--data-dir=") {
+            v.to_owned()
+        } else {
+            return Err(format!(
+                "unknown argument: {a} (usage: kanstra-mcp [--data-dir <path>])"
+            ));
         };
+        if value.is_empty() {
+            return Err("--data-dir requires a path".to_string());
+        }
+        flag = Some(value);
+    }
+    if let Some(p) = flag {
+        return Ok(PathBuf::from(p));
     }
     if let Some(e) = env.filter(|e| !e.is_empty()) {
         return Ok(PathBuf::from(e));

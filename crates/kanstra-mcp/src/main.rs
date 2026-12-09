@@ -23,6 +23,7 @@ fn main() {
         eprintln!("kanstra-mcp: cannot create {}: {e}", data_dir.display());
         std::process::exit(2);
     }
+    eprintln!("kanstra-mcp: data dir {}", data_dir.display());
 
     let server = Server::new(data_dir);
     let stdin = std::io::stdin();

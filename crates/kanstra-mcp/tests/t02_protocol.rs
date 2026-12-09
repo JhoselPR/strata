@@ -178,3 +178,51 @@ fn stdout_only_carries_json_lines() {
     assert_eq!(lines[2]["id"], 3);
     let _ = Server::new(dir.path().to_path_buf());
 }
+
+#[test]
+fn data_dir_flag_forms_and_unknown_arguments() {
+    let p = |a: &[&str]| {
+        let a: Vec<String> = a.iter().map(|x| s(x)).collect();
+        resolve_data_dir(&a, Some(s("/e")), Some(s("/h")))
+    };
+    assert_eq!(
+        p(&["--data-dir=/b"]).unwrap(),
+        std::path::PathBuf::from("/b")
+    );
+    assert_eq!(
+        p(&["--data-dir", "/c"]).unwrap(),
+        std::path::PathBuf::from("/c")
+    );
+    assert!(p(&["--data-dir="]).is_err());
+    let e = p(&["--verbose"]).unwrap_err();
+    assert!(e.contains("unknown argument: --verbose"), "{e}");
+    let e = p(&["--data-dir", "/c", "extra"]).unwrap_err();
+    assert!(e.contains("unknown argument: extra"), "{e}");
+}
+
+#[test]
+fn binary_rejects_unknown_arguments_and_logs_its_data_dir() {
+    let out = Command::new(env!("CARGO_BIN_EXE_kanstra-mcp"))
+        .arg("--bogus")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("unknown argument: --bogus"), "{err}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let out = Command::new(env!("CARGO_BIN_EXE_kanstra-mcp"))
+        .arg(format!("--data-dir={}", data.display()))
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(out.stdout.is_empty());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(err.contains(&data.display().to_string()), "{err}");
+    assert!(data.is_dir());
+}
