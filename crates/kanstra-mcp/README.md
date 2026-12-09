@@ -11,9 +11,11 @@ the task history as coming from `mcp`, so you can tell it apart from your own.
 
 ## Configuration
 
-The data folder is taken from `--data-dir <path>`, otherwise from the
-`KANSTRA_DATA_DIR` environment variable, otherwise
-`$HOME/Library/Application Support/Kanstra` (the folder the app uses).
+The data folder is taken from `--data-dir <path>` (or `--data-dir=<path>`),
+otherwise from the `KANSTRA_DATA_DIR` environment variable, otherwise
+`$HOME/Library/Application Support/Kanstra` (the folder the app uses). Any other
+command-line argument is an error (exit code 2). At startup the server writes
+the data folder it uses to stderr.
 
 ### Claude Desktop
 
@@ -57,13 +59,40 @@ Write:
 - Notes: `create_note`, `update_note`.
 
 Tasks are addressed by display id (`CX-14`, any case) or UUID, projects by key
-(`CX`) or UUID, the space as `"general"` or a project, and notes,
+(`CX`) or UUID, the space as `"general"` (or `GEN`) or a project, and notes,
 collections, dependencies and checklist items by UUID. Dates are
 `YYYY-MM-DD`; date and time `YYYY-MM-DDTHH:MM` (local time).
 
+`list_tasks` is paged: it returns `{items, total, offset, truncated}`, with
+`limit` (default 50, at most 200) and `offset` (default 0); its rows leave out
+the description (`get_task` has it). `search` returns at most 100 results
+(`limit`, default 20). A larger `limit` is an error. Tasks of an archived
+project are listed only with `include_archived: true`.
+
+### Quick add
+
+`quick_add` reads one line: the words that are not tokens form the title.
+The keywords are Spanish and ignore case and accents.
+
+- `#label`: a label of the scope, created if missing.
+- Priority: `!urgente`, `!alta`, `!media`, `!baja`.
+- `@person`: an existing person.
+- Due date: `^hoy`, `^mañana`, a weekday `^lun` … `^dom` (the next one, today
+  included), `^DD/MM` (next occurrence) or `^YYYY-MM-DD`.
+- Phase: `>name` or `>"multi word phase"` (a name or its prefix).
+
+A token that does not parse (for example `!high`) stays in the title. Example:
+`Pagar factura #finanzas !alta ^mañana`.
+
+### Phase rules
+
 Phase rules (WIP limit, only-from, required fields, pending dependencies) apply
-to the agent too; `force: true` overrides them and the override is recorded in
-the history.
+to the agent too: in `move_task` and `complete_task`, and when `create_task`,
+`quick_add` or `move_task_to_project` are given a phase (the task is created or
+moved into the first phase, then moved to the one asked for). `force: true`
+overrides them and the override is recorded in the history. If the rules refuse,
+the error names the task and the phase it stayed in; the task exists, so do not
+repeat the call.
 
 ## What it does not allow
 
