@@ -3,10 +3,10 @@
 use chrono::{Datelike, Duration, NaiveDate};
 
 use crate::model::label::ensure_scope;
-use crate::model::task::{create_task_in, date_in_range};
+use crate::model::task::{create_task_in, date_in_range, validate_dates};
 use crate::model::{ensure_writable, non_empty};
 use crate::text::normalize;
-use crate::{Id, Label, NewTask, Person, Phase, Priority, Result, Scope, Store, Task, Tx};
+use crate::{Error, Id, Label, NewTask, Person, Phase, Priority, Result, Scope, Store, Task};
 
 /// Stripped from the end of `#label`, `@person` and unquoted `>phase` values.
 const TRAILING_PUNCTUATION: &[char] = &[',', '.', ';', ':', '!', '?'];
@@ -25,8 +25,11 @@ pub struct QuickAdd {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ResolvedQuickAdd {
+pub struct QuickAddPreview {
+    /// `label_ids` holds only the labels that already exist.
     pub task: NewTask,
+    /// Label names that `quick_add` would create.
+    pub labels_to_create: Vec<String>,
     /// Typed values that matched nothing (unknown person or phase).
     pub unresolved: Vec<String>,
 }
@@ -177,96 +180,140 @@ pub fn parse_quick_add(input: &str, today: NaiveDate) -> QuickAdd {
     q
 }
 
-/// Resolves names to ids inside the caller's write, creating the labels that do
-/// not exist yet. Unknown person or phase go to `unresolved`.
-fn resolve_in(tx: &mut Tx<'_>, scope: Scope, q: &QuickAdd) -> Result<ResolvedQuickAdd> {
-    ensure_scope(tx, scope)?;
-    ensure_writable(tx, scope)?;
-    let mut known = tx.query::<Label>("scope = ?1", &[&scope.to_string()])?;
+/// Names matched against what already exists. Pure: no reads, no writes.
+struct Matched {
+    /// Ids of the labels that already exist, deduped.
+    label_ids: Vec<Id>,
+    /// Label names to create (first spelling, deduped by `normalize`).
+    labels_to_create: Vec<String>,
+    assignee_id: Option<Id>,
+    phase_id: Option<Id>,
+    unresolved: Vec<String>,
+}
+
+/// Shared by the preview and the write path. `phases` must be in column order.
+fn match_names(labels: &[Label], people: &[Person], phases: &[Phase], q: &QuickAdd) -> Matched {
     let mut label_ids: Vec<Id> = Vec::new();
+    let mut labels_to_create: Vec<String> = Vec::new();
     for name in &q.labels {
         let wanted = normalize(name);
-        let id = match known.iter().find(|l| normalize(&l.name) == wanted) {
-            Some(l) => l.id,
-            None => {
-                let label = Label {
-                    id: Id::new(),
-                    scope,
-                    name: name.clone(),
-                    color: NEW_LABEL_COLOR.to_owned(),
-                };
-                tx.insert(&label)?;
-                let id = label.id;
-                known.push(label);
-                id
+        match labels.iter().find(|l| normalize(&l.name) == wanted) {
+            Some(l) => {
+                if !label_ids.contains(&l.id) {
+                    label_ids.push(l.id);
+                }
             }
-        };
-        if !label_ids.contains(&id) {
-            label_ids.push(id);
+            None => {
+                if !labels_to_create.iter().any(|n| normalize(n) == wanted) {
+                    labels_to_create.push(name.clone());
+                }
+            }
         }
     }
     let mut unresolved = Vec::new();
-    let assignee_id = match &q.assignee {
-        Some(name) => {
-            let wanted = normalize(name);
-            let found = tx
-                .query::<Person>("1", &[])?
-                .into_iter()
-                .find(|p| normalize(&p.name) == wanted);
-            if found.is_none() {
-                unresolved.push(name.clone());
-            }
-            found.map(|p| p.id)
+    let assignee_id = q.assignee.as_ref().and_then(|name| {
+        let wanted = normalize(name);
+        let found = people.iter().find(|p| normalize(&p.name) == wanted);
+        if found.is_none() {
+            unresolved.push(name.clone());
         }
-        None => None,
-    };
-    let phase_id = match &q.phase {
-        Some(text) => {
-            let wanted = normalize(text);
-            let mut phases =
-                tx.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&scope.to_string()])?;
-            phases.retain(|p| normalize(&p.name).starts_with(&wanted));
-            if phases.is_empty() {
-                unresolved.push(text.clone());
-            }
-            phases.first().map(|p| p.id)
+        found.map(|p| p.id)
+    });
+    let phase_id = q.phase.as_ref().and_then(|text| {
+        let wanted = normalize(text);
+        let found = phases
+            .iter()
+            .find(|p| normalize(&p.name).starts_with(&wanted));
+        if found.is_none() {
+            unresolved.push(text.clone());
         }
-        None => None,
-    };
-    Ok(ResolvedQuickAdd {
-        task: NewTask {
-            scope,
-            title: q.title.clone(),
-            phase_id,
-            priority: q.priority.unwrap_or_default(),
-            label_ids,
-            assignee_id,
-            start_date: None,
-            due_date: q.due,
-        },
+        found.map(|p| p.id)
+    });
+    Matched {
+        label_ids,
+        labels_to_create,
+        assignee_id,
+        phase_id,
         unresolved,
-    })
+    }
+}
+
+fn new_task(scope: Scope, q: &QuickAdd, m: &Matched, label_ids: Vec<Id>) -> NewTask {
+    NewTask {
+        scope,
+        title: q.title.clone(),
+        phase_id: m.phase_id,
+        priority: q.priority.unwrap_or_default(),
+        label_ids,
+        assignee_id: m.assignee_id,
+        start_date: None,
+        due_date: q.due,
+    }
 }
 
 impl Store {
-    /// Resolves names to ids inside one write (one undo step), creating the
-    /// labels that do not exist yet. Unknown person or phase go to `unresolved`.
-    /// Creating the task does not need this: `quick_add` does both at once.
-    pub fn resolve_quick_add(&mut self, scope: Scope, q: &QuickAdd) -> Result<ResolvedQuickAdd> {
-        self.write("Añadir tarea rápida", |tx| resolve_in(tx, scope, q))
+    /// Read-only: resolves the typed names against what exists, without writing
+    /// anything. Missing labels go to `labels_to_create`, unknown person or phase
+    /// to `unresolved`. A missing scope is `NotFound`; an archived one `Archived`.
+    pub fn preview_quick_add(&self, scope: Scope, q: &QuickAdd) -> Result<QuickAddPreview> {
+        if let Scope::Project(id) = scope {
+            if self.project(id)?.archived_at.is_some() {
+                return Err(Error::Archived);
+            }
+        }
+        let scope_sql = scope.to_string();
+        let labels = self.query::<Label>("scope = ?1", &[&scope_sql])?;
+        let people = self.query::<Person>("1", &[])?;
+        let phases = self.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&scope_sql])?;
+        let m = match_names(&labels, &people, &phases, q);
+        Ok(QuickAddPreview {
+            task: new_task(scope, q, &m, m.label_ids.clone()),
+            labels_to_create: m.labels_to_create,
+            unresolved: m.unresolved,
+        })
     }
 
     /// Creates the task typed in the command bar, in ONE write (one undo step):
     /// resolves names, creates the missing labels and the task. Returns the task
     /// and the values that matched nothing (unknown person or phase; an unknown
-    /// phase means the scope's first phase). A blank title is `Validation` and
-    /// writes nothing.
+    /// phase means the scope's first phase). A blank title or an out-of-range
+    /// date is `Validation` and writes nothing.
     pub fn quick_add(&mut self, scope: Scope, q: &QuickAdd) -> Result<(Task, Vec<String>)> {
         let title = non_empty("title", &q.title)?;
+        validate_dates(None, q.due)?;
         self.write("Añadir tarea rápida", |tx| {
-            let resolved = resolve_in(tx, scope, q)?;
-            let task = create_task_in(tx, resolved.task, title)?;
-            Ok((task, resolved.unresolved))
+            ensure_scope(tx, scope)?;
+            ensure_writable(tx, scope)?;
+            let scope_sql = scope.to_string();
+            let mut labels = tx.query::<Label>("scope = ?1", &[&scope_sql])?;
+            let people = tx.query::<Person>("1", &[])?;
+            let phases = tx.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&scope_sql])?;
+            let m = match_names(&labels, &people, &phases, q);
+            // Created labels slot in after the existing ones, in typed order.
+            let mut label_ids = Vec::new();
+            for name in &q.labels {
+                let wanted = normalize(name);
+                let id = match labels.iter().find(|l| normalize(&l.name) == wanted) {
+                    Some(l) => l.id,
+                    None => {
+                        let label = Label {
+                            id: Id::new(),
+                            scope,
+                            name: name.clone(),
+                            color: NEW_LABEL_COLOR.to_owned(),
+                        };
+                        tx.insert(&label)?;
+                        let id = label.id;
+                        labels.push(label);
+                        id
+                    }
+                };
+                if !label_ids.contains(&id) {
+                    label_ids.push(id);
+                }
+            }
+            let task = create_task_in(tx, new_task(scope, q, &m, label_ids), title)?;
+            Ok((task, m.unresolved))
         })
     }
 }

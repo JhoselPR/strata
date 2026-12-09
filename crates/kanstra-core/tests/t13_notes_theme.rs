@@ -337,3 +337,15 @@ fn undo_of_general_theme_conflicts_after_mcp_change() {
     assert!(matches!(user.undo(), Err(Error::UndoConflict)));
     assert_eq!(user.theme(Scope::General).unwrap(), theirs);
 }
+
+#[test]
+fn note_by_id_and_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let n = s.create_note(Scope::General, "Nota").unwrap();
+    assert_eq!(s.note(n.id).unwrap(), n);
+    assert!(matches!(
+        s.note(kanstra_core::Id::new()),
+        Err(Error::NotFound { kind: "notes", .. })
+    ));
+}

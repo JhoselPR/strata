@@ -42,6 +42,15 @@ fn note_in(tx: &Tx<'_>, id: Id) -> Result<Note> {
 }
 
 impl Store {
+    pub fn note(&self, id: Id) -> Result<Note> {
+        self.query::<Note>("id = ?1", &[&id])?
+            .pop()
+            .ok_or_else(|| Error::NotFound {
+                kind: Note::TABLE,
+                id: id.to_string(),
+            })
+    }
+
     pub fn create_note(&mut self, scope: Scope, title: &str) -> Result<Note> {
         let title = non_empty("title", title)?;
         self.write("Crear nota", |tx| {

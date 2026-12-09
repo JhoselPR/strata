@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use kanstra_core::{
-    parse_quick_add, Error, NewCollection, NewProject, Origin, Priority, Scope, Store,
+    parse_quick_add, Error, NewCollection, NewProject, Origin, Priority, QuickAdd, Scope, Store,
 };
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -146,32 +146,31 @@ fn phase_prefix_matches_without_accents() {
         .unwrap()
         .id;
     let q = parse_quick_add("x >revis", today());
-    let r = s.resolve_quick_add(Scope::General, &q).unwrap();
+    let r = s.preview_quick_add(Scope::General, &q).unwrap();
     assert_eq!(r.task.phase_id, Some(target));
     assert!(r.unresolved.is_empty());
     let q = parse_quick_add("x >nada", today());
-    let r = s.resolve_quick_add(Scope::General, &q).unwrap();
+    let r = s.preview_quick_add(Scope::General, &q).unwrap();
     assert_eq!(r.task.phase_id, None);
     assert_eq!(r.unresolved, vec!["nada"]);
 }
 
 #[test]
-fn unknown_person_is_unresolved_and_labels_created() {
+fn unknown_person_is_unresolved_and_labels_listed_not_created() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = open(&dir);
     let existing = s.create_label(Scope::General, "Bug", "#EF4444").unwrap();
     let ana = s.create_person("Ana", "#10B981").unwrap();
     let q = parse_quick_add("t #bug #nueva @zed", today());
-    let r = s.resolve_quick_add(Scope::General, &q).unwrap();
+    let r = s.preview_quick_add(Scope::General, &q).unwrap();
     assert_eq!(r.unresolved, vec!["zed"]);
     assert_eq!(r.task.assignee_id, None);
-    let labels = s.list_labels(Scope::General).unwrap();
-    assert_eq!(labels.len(), 2);
-    assert_eq!(r.task.label_ids.len(), 2);
-    assert!(r.task.label_ids.contains(&existing.id));
+    assert_eq!(s.list_labels(Scope::General).unwrap().len(), 1);
+    assert_eq!(r.task.label_ids, vec![existing.id]);
+    assert_eq!(r.labels_to_create, vec!["nueva"]);
     let q = parse_quick_add("t @ANA", today());
     assert_eq!(
-        s.resolve_quick_add(Scope::General, &q)
+        s.preview_quick_add(Scope::General, &q)
             .unwrap()
             .task
             .assignee_id,
@@ -180,14 +179,10 @@ fn unknown_person_is_unresolved_and_labels_created() {
 }
 
 #[test]
-fn label_creation_is_one_undo_step_and_archived_is_refused() {
+fn preview_of_archived_project_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = open(&dir);
     let q = parse_quick_add("t #a #b", today());
-    s.resolve_quick_add(Scope::General, &q).unwrap();
-    assert_eq!(s.list_labels(Scope::General).unwrap().len(), 2);
-    s.undo().unwrap();
-    assert_eq!(s.list_labels(Scope::General).unwrap().len(), 0);
 
     let c = s
         .create_collection(NewCollection {
@@ -205,7 +200,7 @@ fn label_creation_is_one_undo_step_and_archived_is_refused() {
         })
         .unwrap();
     s.archive_project(p.id).unwrap();
-    let r = s.resolve_quick_add(Scope::Project(p.id), &q);
+    let r = s.preview_quick_add(Scope::Project(p.id), &q);
     assert!(matches!(r, Err(Error::Archived)));
 }
 
@@ -278,4 +273,55 @@ fn out_of_range_dates_stay_in_title() {
     assert_eq!((q.due, q.title.as_str()), (None, "x ^mañana"));
     assert_eq!(parse_quick_add("x ^vie", NaiveDate::MAX).due, None);
     assert_eq!(parse_quick_add("x ^hoy", NaiveDate::MAX).due, None);
+}
+
+#[test]
+fn preview_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    s.create_label(Scope::General, "Bug", "#EF4444").unwrap();
+    let q = parse_quick_add("t #bug #nueva #NUEVA", today());
+    let r = s.preview_quick_add(Scope::General, &q).unwrap();
+    assert_eq!(r.labels_to_create, vec!["nueva"]);
+    assert_eq!(r.task.label_ids.len(), 1);
+    assert_eq!(s.list_labels(Scope::General).unwrap().len(), 1);
+    // The only undoable step is still the label created above.
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Crear etiqueta"));
+    assert!(s.undo().unwrap().is_none());
+}
+
+#[test]
+fn preview_matches_quick_add_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    s.create_phase(Scope::General, "Revisión", "#3B82F6")
+        .unwrap();
+    let ana = s.create_person("Ana", "#10B981").unwrap();
+    let q = parse_quick_add("t #x !alta @ana ^vie >revis", today());
+    let r = s.preview_quick_add(Scope::General, &q).unwrap();
+    let (task, unresolved) = s.quick_add(Scope::General, &q).unwrap();
+    assert_eq!(task.phase_id, r.task.phase_id.unwrap());
+    assert_eq!(Some(task.assignee_id.unwrap()), r.task.assignee_id);
+    assert_eq!(r.task.assignee_id, Some(ana.id));
+    assert_eq!(task.priority, r.task.priority);
+    assert_eq!(task.due_date, r.task.due_date);
+    assert_eq!(unresolved, r.unresolved);
+}
+
+#[test]
+fn quick_add_rejects_out_of_range_due() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let q = QuickAdd {
+        title: "t".into(),
+        labels: vec!["nueva".into()],
+        due: Some(d(2300, 1, 1)),
+        ..Default::default()
+    };
+    assert!(matches!(
+        s.quick_add(Scope::General, &q),
+        Err(Error::Validation(_))
+    ));
+    assert!(s.list_labels(Scope::General).unwrap().is_empty());
+    assert!(s.undo().unwrap().is_none());
 }

@@ -158,7 +158,7 @@ pub(crate) fn validate_date_range(field: &str, date: Option<NaiveDate>) -> Resul
     }
 }
 
-fn validate_dates(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
+pub(crate) fn validate_dates(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
     validate_date_range("start_date", start)?;
     validate_date_range("due_date", due)?;
     validate_order(start, due)
