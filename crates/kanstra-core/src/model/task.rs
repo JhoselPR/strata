@@ -211,6 +211,13 @@ fn touch(tx: &mut Tx<'_>, before: &Task) -> Result<Task> {
     tx.get(before.id)
 }
 
+fn externalize(tx: &mut Tx<'_>, dep_id: Id, text: String) -> Result<()> {
+    tx.update::<dependency::Dependency>(dep_id, "kind", json!("external"))?;
+    tx.update::<dependency::Dependency>(dep_id, "target_task_id", json!(null))?;
+    tx.update::<dependency::Dependency>(dep_id, "text", json!(text))?;
+    Ok(())
+}
+
 impl Store {
     /// Creates a task in `phase_id` (default: the scope's first phase), at the end of its column.
     pub fn create_task(&mut self, new: NewTask) -> Result<Task> {
@@ -336,6 +343,104 @@ impl Store {
         self.query::<Task>("scope = ?1 AND number = ?2", &[&scope.to_string(), &number])?
             .pop()
             .ok_or_else(not_found)
+    }
+
+    /// Relocates a task to another scope in one write. It takes a fresh number in the
+    /// target (old numbers are never reused), goes to the end of `phase_id` (default:
+    /// the target's first phase) without evaluating phase rules, keeps only the labels
+    /// whose normalized name exists in the target, and turns its Task dependencies, in
+    /// both directions, into External ones reading `"{old display id} {title}"`.
+    pub fn move_task_to_scope(
+        &mut self,
+        id: Id,
+        target: Scope,
+        phase_id: Option<Id>,
+    ) -> Result<Task> {
+        self.write("Mover tarea a otro ámbito", |tx| {
+            let before = tx.get::<Task>(id)?;
+            if before.scope == target {
+                return Err(Error::Validation("task is already in that scope".into()));
+            }
+            ensure_scope(tx, target)?;
+            let phase_id = match phase_id {
+                Some(p) => {
+                    ensure_phase_in_scope(tx, p, target)?;
+                    p
+                }
+                None => tx
+                    .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&target.to_string()])?
+                    .first()
+                    .map(|p| p.id)
+                    .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
+            };
+            let key_of = |tx: &Tx<'_>, scope: Scope| -> Result<String> {
+                Ok(match scope {
+                    Scope::General => GENERAL_KEY.to_owned(),
+                    Scope::Project(p) => tx.get::<Project>(p)?.key,
+                })
+            };
+            // Labels by normalized name.
+            let old_labels = tx.query::<Label>("scope = ?1", &[&before.scope.to_string()])?;
+            let new_labels = tx.query::<Label>("scope = ?1", &[&target.to_string()])?;
+            let mut label_ids: Vec<Id> = Vec::new();
+            for lid in &before.label_ids {
+                let Some(old) = old_labels.iter().find(|l| l.id == *lid) else {
+                    continue;
+                };
+                let wanted = normalize(&old.name);
+                if let Some(m) = new_labels.iter().find(|l| normalize(&l.name) == wanted) {
+                    if !label_ids.contains(&m.id) {
+                        label_ids.push(m.id);
+                    }
+                }
+            }
+            // Dependencies on this task, then of this task.
+            let old_display = format!("{}-{}", key_of(tx, before.scope)?, before.number);
+            let incoming = tx
+                .query::<dependency::Dependency>("kind = 'task' AND target_task_id = ?1", &[&id])?;
+            let outgoing =
+                tx.query::<dependency::Dependency>("kind = 'task' AND task_id = ?1", &[&id])?;
+            for d in incoming {
+                let text = format!("{old_display} {}", before.title);
+                externalize(tx, d.id, text)?;
+            }
+            for d in outgoing {
+                let Some(target_id) = d.target_task_id else {
+                    continue;
+                };
+                let other = tx.get::<Task>(target_id)?;
+                let text = format!(
+                    "{}-{} {}",
+                    key_of(tx, other.scope)?,
+                    other.number,
+                    other.title
+                );
+                externalize(tx, d.id, text)?;
+            }
+            let sort = place(&column(tx, phase_id, Some(id))?, None)?;
+            let number = take_number(tx, target)?;
+            // (scope, number) is unique and updates are per field: order them so no
+            // intermediate state collides, parking the number at 0 (never used) if needed.
+            let taken = |tx: &Tx<'_>, scope: Scope, n: u32| -> Result<bool> {
+                Ok(!tx
+                    .query::<Task>("scope = ?1 AND number = ?2", &[&scope.to_string(), &n])?
+                    .is_empty())
+            };
+            if taken(tx, target, before.number)? {
+                if taken(tx, before.scope, number)? {
+                    tx.update::<Task>(id, "number", json!(0))?;
+                }
+                tx.update::<Task>(id, "number", json!(number))?;
+                tx.update::<Task>(id, "scope", json!(target))?;
+            } else {
+                tx.update::<Task>(id, "scope", json!(target))?;
+                tx.update::<Task>(id, "number", json!(number))?;
+            }
+            tx.update::<Task>(id, "phase_id", json!(phase_id))?;
+            tx.update::<Task>(id, "sort", json!(sort))?;
+            tx.update::<Task>(id, "label_ids", json!(label_ids))?;
+            touch(tx, &before)
+        })
     }
 
     /// Moves a task to `to.phase_id`, before `to.before` or at the end. Within the
