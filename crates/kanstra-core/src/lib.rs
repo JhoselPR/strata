@@ -16,7 +16,7 @@ pub use id::Id;
 pub use model::collection::{Collection, CollectionPatch, NewCollection};
 pub use model::label::Label;
 pub use model::person::Person;
-pub use model::phase::{Phase, Scope};
+pub use model::phase::{Phase, PhasePatch, Scope};
 pub use model::project::{Fact, Link, NewProject, Project, ProjectPatch};
 pub use model::task::{MoveTo, NewTask, Priority, ReminderSetting, Task, TaskPatch};
 pub use write::{Row, Tx};

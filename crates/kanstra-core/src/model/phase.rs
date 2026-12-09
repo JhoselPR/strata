@@ -4,9 +4,13 @@ use std::fmt;
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::{Id, Result, Row, Store};
+use crate::model::label::ensure_scope;
+use crate::model::task::Task;
+use crate::model::{non_empty, sort_at, validate_color};
+use crate::text::normalize;
+use crate::{Error, Id, Result, Row, Store, Tx};
 
 /// Where tasks and phases live: the General space or one project.
 /// Stored as TEXT: `"general"` or the project's id.
@@ -125,5 +129,139 @@ impl Store {
     /// Phases of a scope, ordered by `sort`.
     pub fn phases(&self, scope: Scope) -> Result<Vec<Phase>> {
         self.query("scope = ?1 ORDER BY sort, id", &[&scope.to_string()])
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PhasePatch {
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub done: Option<bool>,
+    pub hidden: Option<bool>,
+}
+
+const ORDER: &str = "ORDER BY sort, id";
+
+fn ensure_unique(tx: &Tx<'_>, scope: Scope, name: &str, except: Option<Id>) -> Result<()> {
+    let wanted = normalize(name);
+    let taken = tx
+        .query::<Phase>("scope = ?1", &[&scope.to_string()])?
+        .iter()
+        .any(|p| Some(p.id) != except && normalize(&p.name) == wanted);
+    if taken {
+        return Err(Error::Validation(format!("phase already exists: {name}")));
+    }
+    Ok(())
+}
+
+impl Store {
+    /// Creates a phase at the end of `scope`'s columns.
+    pub fn create_phase(&mut self, scope: Scope, name: &str, color: &str) -> Result<Phase> {
+        let name = non_empty("name", name)?;
+        validate_color(color)?;
+        self.write("Crear fase", |tx| {
+            ensure_scope(tx, scope)?;
+            ensure_unique(tx, scope, &name, None)?;
+            let sorts: Vec<f64> = tx
+                .query::<Phase>(&format!("scope = ?1 {ORDER}"), &[&scope.to_string()])?
+                .iter()
+                .map(|p| p.sort)
+                .collect();
+            let phase = Phase {
+                id: Id::new(),
+                scope,
+                name,
+                color: color.to_owned(),
+                sort: sort_at(&sorts, sorts.len()),
+                done: false,
+                hidden: false,
+                rules: empty_rules(),
+            };
+            tx.insert(&phase)?;
+            Ok(phase)
+        })
+    }
+
+    pub fn update_phase(&mut self, id: Id, patch: PhasePatch) -> Result<Phase> {
+        let name = patch
+            .name
+            .as_deref()
+            .map(|n| non_empty("name", n))
+            .transpose()?;
+        if let Some(color) = &patch.color {
+            validate_color(color)?;
+        }
+        self.write("Editar fase", |tx| {
+            let phase = tx.get::<Phase>(id)?;
+            if let Some(name) = &name {
+                ensure_unique(tx, phase.scope, name, Some(id))?;
+            }
+            let fields = [
+                ("name", name.map(|v| json!(v))),
+                ("color", patch.color.map(|v| json!(v))),
+                ("done", patch.done.map(|v| json!(v))),
+                ("hidden", patch.hidden.map(|v| json!(v))),
+            ];
+            for (field, value) in fields {
+                if let Some(value) = value {
+                    tx.update::<Phase>(id, field, value)?;
+                }
+            }
+            tx.get(id)
+        })
+    }
+
+    /// Moves a phase to position `index` among its scope's phases (past the end = last).
+    pub fn reorder_phase(&mut self, id: Id, index: usize) -> Result<()> {
+        self.write("Reordenar fase", |tx| {
+            let phase = tx.get::<Phase>(id)?;
+            let sorts: Vec<f64> = tx
+                .query::<Phase>(
+                    &format!("scope = ?1 AND id != ?2 {ORDER}"),
+                    &[&phase.scope.to_string(), &id],
+                )?
+                .iter()
+                .map(|p| p.sort)
+                .collect();
+            tx.update::<Phase>(id, "sort", json!(sort_at(&sorts, index)))
+        })
+    }
+
+    /// Deletes a phase; all its tasks (archived included) go to the end of
+    /// `move_tasks_to`, keeping their relative order.
+    pub fn delete_phase(&mut self, id: Id, move_tasks_to: Id) -> Result<()> {
+        self.write("Eliminar fase", |tx| {
+            let phase = tx.get::<Phase>(id)?;
+            let target = tx.get::<Phase>(move_tasks_to)?;
+            if target.id == phase.id {
+                return Err(Error::Validation(
+                    "cannot move tasks to the phase being deleted".into(),
+                ));
+            }
+            if target.scope != phase.scope {
+                return Err(Error::Validation(
+                    "target phase belongs to another scope".into(),
+                ));
+            }
+            let siblings = tx.query::<Phase>("scope = ?1", &[&phase.scope.to_string()])?;
+            if siblings.len() <= 1 {
+                return Err(Error::Validation(
+                    "cannot delete the last phase of a scope".into(),
+                ));
+            }
+            let mut last = tx
+                .query::<Task>(
+                    "phase_id = ?1 ORDER BY sort DESC, id DESC LIMIT 1",
+                    &[&target.id],
+                )?
+                .first()
+                .map_or(0.0, |t| t.sort);
+            for task in tx.query::<Task>("phase_id = ?1 ORDER BY sort, id", &[&id])? {
+                last += 1.0;
+                tx.update::<Task>(task.id, "phase_id", json!(target.id))?;
+                tx.update::<Task>(task.id, "sort", json!(last))?;
+            }
+            tx.delete::<Phase>(id)
+        })
     }
 }
