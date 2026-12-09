@@ -145,8 +145,9 @@ fn load(tx: &Tx<'_>, group: Id) -> Result<Vec<Step>> {
 }
 
 /// Replays `group`'s events: backwards towards `old` (undo) or forwards towards
-/// `new` (redo). A constraint failure (e.g. deleting a row another origin now
-/// references, or re-inserting a key taken since) is a conflict too.
+/// `new` (redo). A key constraint failure (deleting a row another origin now
+/// references, or re-inserting a key or id taken since) is a conflict too; any
+/// other failure surfaces as the error it is.
 fn replay(tx: &mut Tx<'_>, group: Id, dir: Direction) -> Result<()> {
     let mut steps = load(tx, group)?;
     if dir == Direction::Undo {
@@ -154,15 +155,23 @@ fn replay(tx: &mut Tx<'_>, group: Id, dir: Direction) -> Result<()> {
     }
     for step in steps {
         apply(tx, step, dir).map_err(|e| match e {
-            Error::Db(rusqlite::Error::SqliteFailure(f, _))
-                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
-            {
+            Error::Db(rusqlite::Error::SqliteFailure(f, _)) if is_key_conflict(f.extended_code) => {
                 Error::UndoConflict
             }
             other => other,
         })?;
     }
     Ok(())
+}
+
+fn is_key_conflict(extended_code: std::ffi::c_int) -> bool {
+    use rusqlite::ffi::{
+        SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_PRIMARYKEY, SQLITE_CONSTRAINT_UNIQUE,
+    };
+    matches!(
+        extended_code,
+        SQLITE_CONSTRAINT_FOREIGNKEY | SQLITE_CONSTRAINT_UNIQUE | SQLITE_CONSTRAINT_PRIMARYKEY
+    )
 }
 
 fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
@@ -283,4 +292,38 @@ fn with_counter(tx: &Tx<'_>, table: &str, entity: Id, mut row: Value) -> Result<
         obj.insert("next_number".into(), Value::from(own.max(recorded)));
     }
     Ok(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::NewTask;
+    use serde_json::json;
+
+    /// Only key constraints (another origin's row in the way, or referencing ours)
+    /// are conflicts; any other failure is a real error and surfaces as such.
+    #[test]
+    fn only_key_constraints_are_conflicts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), Origin::User).unwrap();
+        let t = store
+            .create_task(NewTask {
+                title: "x".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        // A malformed event: replaying it backwards writes NULL into a NOT NULL column.
+        store
+            .write("roto", |tx| {
+                tx.record("tasks", t.id, "title", Value::Null, json!("x"))
+            })
+            .unwrap();
+        match store.undo() {
+            Err(Error::Db(rusqlite::Error::SqliteFailure(f, _))) => {
+                assert_eq!(f.extended_code, rusqlite::ffi::SQLITE_CONSTRAINT_NOTNULL)
+            }
+            other => panic!("expected a database error, got {other:?}"),
+        }
+        assert_eq!(store.task(t.id).unwrap(), t);
+    }
 }
