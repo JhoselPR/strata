@@ -48,6 +48,9 @@ impl Store {
     /// Undo never skips past a conflicting action: while the newest one conflicts,
     /// every undo returns `UndoConflict`, and older actions stay out of reach until
     /// the user resolves the conflict by hand (e.g. puts the field back).
+    ///
+    /// `updated_at` is bookkeeping: undo neither bumps nor rewinds it (a task's
+    /// `updated_at` keeps the time of its last real edit, by anyone).
     pub fn undo(&mut self) -> Result<Option<String>> {
         if self.origin != Origin::User {
             return Ok(None);
@@ -79,6 +82,8 @@ impl Store {
     /// Re-applies the most recently undone group, unless a fresh user action came
     /// after it. Returns its label, or `None` (always `None` for an MCP store).
     /// Fails with `UndoConflict`, changing nothing, if its state changed since.
+    ///
+    /// Like undo, redo neither bumps nor rewinds `updated_at`.
     pub fn redo(&mut self) -> Result<Option<String>> {
         if self.origin != Origin::User {
             return Ok(None);
