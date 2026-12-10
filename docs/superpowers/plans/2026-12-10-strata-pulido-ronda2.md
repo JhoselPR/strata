@@ -32,7 +32,7 @@
 
 ---
 
-### Tarea 1: Botón fijo y hover
+### Task 1: Botón fijo y hover
 
 **Archivos:**
 - Crear: `apps/macos/Sources/StrataUI/Hover.swift`
@@ -62,7 +62,7 @@
   - Ninguna fila cambia de tamaño al pasar el cursor.
 - [ ] **Paso 6: commit** `feat(macos): botón de sidebar fijo y hover`
 
-### Tarea 2: Barra oculta discreta
+### Task 2: Barra oculta discreta
 
 **Archivos:** modificar `CollapsedBar.swift`
 
@@ -76,7 +76,7 @@
   - la flotante sigue llevando vidrio y sombra.
 - [ ] **Paso 3: commit** `feat(macos): barra oculta discreta`
 
-### Tarea 3: Un cambio de espacio a la vez
+### Task 3: Un cambio de espacio a la vez
 
 **Archivos:** modificar `Motion.swift`, `MainWindow.swift`, `SidebarRail.swift`
 
@@ -92,7 +92,7 @@
   - el arrastre sigue igual.
 - [ ] **Paso 3: commit** `fix(macos): el cambio de espacio va a la vez`
 
-### Tarea 4: Mano al arrastrar
+### Task 4: Mano al arrastrar
 
 **Archivos:** modificar `SidebarRail.swift`
 
@@ -105,7 +105,7 @@
   - un clic no la cambia.
 - [ ] **Paso 3: commit** `feat(macos): mano al arrastrar entre espacios`
 
-### Tarea 5: Resumen del proyecto en Home
+### Task 5: Resumen del proyecto en Home
 
 **Archivos:**
 - Crear: `apps/macos/Sources/StrataUI/ProjectSummaryCard.swift`
@@ -150,7 +150,7 @@
   - en Claro, en Oscuro y en los dos idiomas.
 - [ ] **Paso 5: commit** `feat(macos): resumen del proyecto desde Home`
 
-### Tarea 6: Repaso
+### Task 6: Repaso
 
 - [ ] **Paso 1:** `./scripts/test-app.sh` tres veces seguidas, en verde.
 - [ ] **Paso 2:** recorrer la app con la sidebar fija, oculta y flotante, en Claro y en Oscuro, y en inglés y en español.
