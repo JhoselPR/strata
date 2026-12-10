@@ -8,23 +8,32 @@ struct StrataApp: App {
     private let spaces: SpacesModel?
     private let collections: CollectionsModel?
     private let openError: String?
-    @State private var sidebar = SidebarModel()
+    private let session: SessionSaver?
+    @State private var sidebar: SidebarModel
 
     init() {
         let dir = DataDirectory.resolve(
             env: ProcessInfo.processInfo.environment,
             home: FileManager.default.homeDirectoryForCurrentUser
         )
+        let sidebarModel = SidebarModel()
+        _sidebar = State(initialValue: sidebarModel)
         do {
             let app = try AppModel(dataDir: dir)
             model = app
-            spaces = SpacesModel(app: app)
+            let spacesModel = SpacesModel(app: app)
+            spaces = spacesModel
             collections = CollectionsModel(app: app)
             openError = nil
+            // Restored before the first frame so the window never flashes General.
+            let saver = SessionSaver(app: app, spaces: spacesModel, sidebar: sidebarModel)
+            saver.start()
+            session = saver
         } catch {
             model = nil
             spaces = nil
             collections = nil
+            session = nil
             openError = ErrorText.message(error)
         }
     }
@@ -38,6 +47,7 @@ struct StrataApp: App {
             }
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1200, height: 780)
         .commands {
             if let model, let spaces {
                 UndoCommands(model: model)

@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+@testable import StrataKit
+
+private func tempDir() -> URL {
+    FileManager.default.temporaryDirectory
+        .appendingPathComponent("strata-session-\(UUID().uuidString)")
+}
+
+@MainActor
+private func makeProject(_ app: AppModel) throws -> String {
+    let col = try app.store.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    let id = try app.store.createProject(collectionId: col.id, name: "A", key: "AAA", symbol: "folder").id
+    app.reload()
+    return id
+}
+
+@MainActor
+@Test func session_roundtrip() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let id = try makeProject(app)
+    let spaces = SpacesModel(app: app)
+    let session = Session(
+        space: .project(id: id), sidebar: .collapsed,
+        views: [.general: .pinned, .project(id: id): .notes]
+    )
+    let undoBefore = app.undoLabel
+    try SessionStore.save(session, store: app.store)
+    app.reload()
+    #expect(app.undoLabel == undoBefore)
+    #expect(SessionStore.restore(store: app.store, spaces: spaces) == session)
+}
+
+@MainActor
+@Test func restore_falls_back_when_space_missing() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let id = try makeProject(app)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(
+        Session(space: .project(id: id), sidebar: .pinned, views: [.project(id: id): .notes]),
+        store: app.store
+    )
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    _ = try other.archiveProject(id: id)
+    app.refreshIfChanged()
+    let restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.space == .general)
+    #expect(restored.views[.project(id: id)] == nil)
+}
+
+@MainActor
+@Test func restore_ignores_corrupt_session() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let spaces = SpacesModel(app: app)
+    try app.store.setUiState(key: "session", json: "{no json")
+    #expect(SessionStore.restore(store: app.store, spaces: spaces) == Session())
+}
+
+@MainActor
+@Test func invalid_view_for_space_uses_default() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let id = try makeProject(app)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(
+        Session(space: .project(id: id), sidebar: .pinned, views: [.project(id: id): .backlog, .general: .board]),
+        store: app.store
+    )
+    let restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.views[.project(id: id)] == .board)
+    #expect(restored.views[.general] == .backlog)
+}
+
+@MainActor
+@Test func saver_applies_and_saves_changes() async throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let spaces = SpacesModel(app: app)
+    let sidebar = SidebarModel()
+    try SessionStore.save(Session(sidebar: .collapsed, views: [.general: .pinned]), store: app.store)
+    let saver = SessionSaver(app: app, spaces: spaces, sidebar: sidebar, delay: .milliseconds(20))
+    saver.start()
+    #expect(sidebar.mode == .collapsed)
+    #expect(app.currentView(for: .general) == .pinned)
+    app.setView(.archived, for: .general)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(SessionStore.restore(store: app.store, spaces: spaces).views[.general] == .archived)
+}

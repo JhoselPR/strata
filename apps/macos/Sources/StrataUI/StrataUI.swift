@@ -21,6 +21,7 @@ public struct RootView: View {
 
     public var body: some View {
         MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme)
+            .background(WindowFrameSaver(name: "StrataMain"))
             .onReceive(timer) { _ in model.refreshIfChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.refreshIfChanged()
@@ -47,4 +48,21 @@ public struct OpenErrorView: View {
         .padding(24)
         .frame(minWidth: 360, minHeight: 200)
     }
+}
+
+/// Gives the hosting window an autosave name so macOS remembers its size and position.
+struct WindowFrameSaver: NSViewRepresentable {
+    let name: String
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window, window.frameAutosaveName != name else { return }
+            window.setFrameUsingName(name)
+            window.setFrameAutosaveName(name)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
