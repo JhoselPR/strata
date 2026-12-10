@@ -40,9 +40,9 @@ private func tempDir() -> URL {
     let model = try AppModel(dataDir: dir)
     #expect(model.undoLabel == nil)
     model.perform { _ = try $0.createCollection(name: "A", symbol: "tray", color: "#112233") }
-    #expect(model.undoLabel == "Crear colección")
+    #expect(model.undoLabel == "collection.create")
     model.undo()
-    #expect(model.redoLabel == "Crear colección")
+    #expect(model.redoLabel == "collection.create")
     #expect(model.collections.isEmpty)
     model.redo()
     #expect(model.collections.count == 1)

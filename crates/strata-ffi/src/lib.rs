@@ -21,7 +21,8 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, uniffi::Error)]
 pub enum StrataError {
     NotFound { kind: String, id: String },
-    Validation { message: String },
+    /// `code` is one of `invalid_codes()`; `message` is the English text.
+    Validation { code: String, args: Vec<String>, message: String },
     InvalidKey { message: String },
     DuplicateKey { message: String },
     Archived,
@@ -29,8 +30,55 @@ pub enum StrataError {
     NotArchived,
     UndoConflict,
     InUse,
-    RuleViolation { messages: Vec<String> },
+    RuleViolation { violations: Vec<ViolationRecord> },
     Other { message: String },
+}
+
+/// One broken phase rule.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ViolationRecord {
+    /// `allowed` holds phase names, in phase order.
+    OnlyFrom { allowed: Vec<String> },
+    WipLimit { limit: u32 },
+    /// `field` is `assignee`, `start_date` or `due_date`.
+    MissingField { field: String },
+    PendingDependencies { count: u32 },
+}
+
+impl From<strata_core::Violation> for ViolationRecord {
+    fn from(v: strata_core::Violation) -> Self {
+        use strata_core::{RequiredField, Violation};
+        match v {
+            Violation::OnlyFrom { allowed } => ViolationRecord::OnlyFrom { allowed },
+            Violation::WipLimit { limit } => ViolationRecord::WipLimit { limit },
+            Violation::MissingField(f) => ViolationRecord::MissingField {
+                field: match f {
+                    RequiredField::Assignee => "assignee",
+                    RequiredField::StartDate => "start_date",
+                    RequiredField::DueDate => "due_date",
+                }
+                .into(),
+            },
+            Violation::PendingDependencies(count) => ViolationRecord::PendingDependencies { count },
+        }
+    }
+}
+
+fn validation(code: &'static str, arg: &str) -> StrataError {
+    let i = strata_core::Invalid { code, args: vec![arg.to_owned()] };
+    StrataError::Validation { code: code.into(), args: i.args.clone(), message: i.english() }
+}
+
+/// Every validation code the core can return, for the app's catalog tests.
+#[uniffi::export]
+pub fn invalid_codes() -> Vec<String> {
+    strata_core::INVALID_CODES.iter().map(|c| (*c).to_owned()).collect()
+}
+
+/// Every undo-label code, for the app's catalog tests.
+#[uniffi::export]
+pub fn undo_codes() -> Vec<String> {
+    strata_core::UNDO_CODES.iter().map(|c| (*c).to_owned()).collect()
 }
 
 impl std::fmt::Display for StrataError {
@@ -45,11 +93,15 @@ impl From<Error> for StrataError {
     fn from(e: Error) -> Self {
         match e {
             Error::NotFound { kind, id } => StrataError::NotFound { kind: kind.to_string(), id },
-            Error::Validation(i) => StrataError::Validation { message: i.english() },
+            Error::Validation(i) => StrataError::Validation {
+                code: i.code.into(),
+                message: i.english(),
+                args: i.args,
+            },
             Error::InvalidKey(message) => StrataError::InvalidKey { message },
             Error::DuplicateKey(message) => StrataError::DuplicateKey { message },
             Error::RuleViolation(v) => StrataError::RuleViolation {
-                messages: v.iter().map(|v| format!("{v:?}")).collect(),
+                violations: v.into_iter().map(Into::into).collect(),
             },
             Error::CollectionNotEmpty => StrataError::CollectionNotEmpty,
             Error::NotArchived => StrataError::NotArchived,
@@ -251,7 +303,7 @@ impl From<ReminderRecord> for ReminderSetting {
 // ------------------------------------------------------------ conversions
 
 fn id(s: &str) -> Res<Id> {
-    Id::from_str(s).map_err(|_| StrataError::Validation { message: format!("invalid id: {s}") })
+    Id::from_str(s).map_err(|_| validation("id.invalid", s))
 }
 
 fn scope(s: Option<String>) -> Res<Scope> {
@@ -263,7 +315,7 @@ fn scope(s: Option<String>) -> Res<Scope> {
 
 fn date(s: &str) -> Res<NaiveDate> {
     NaiveDate::from_str(s)
-        .map_err(|_| StrataError::Validation { message: format!("invalid date: {s}") })
+        .map_err(|_| validation("date.invalid", s))
 }
 
 // ----------------------------------------------------------------- object
@@ -275,8 +327,14 @@ pub struct StrataStore {
 }
 
 impl StrataStore {
-    fn open_with(data_dir: String, origin: Origin) -> Res<Arc<Self>> {
-        let store = Store::open(Path::new(&data_dir), origin)?;
+    fn open_with(data_dir: String, origin: Origin, locale: Option<String>) -> Res<Arc<Self>> {
+        let locale = match locale.as_deref() {
+            None => None,
+            Some("en") => Some(strata_core::Locale::En),
+            Some("es") => Some(strata_core::Locale::Es),
+            Some(other) => return Err(validation("locale.invalid", other)),
+        };
+        let store = Store::open_with_locale(Path::new(&data_dir), origin, locale)?;
         Ok(Arc::new(StrataStore { store: Mutex::new(store) }))
     }
 
@@ -292,16 +350,17 @@ impl StrataStore {
 
 #[uniffi::export]
 impl StrataStore {
-    /// Opens the store as the user (the app's only mode).
+    /// Opens the store as the user (the app's only mode). `locale` (`"en"`/`"es"`)
+    /// is stored for the default phases; `None` keeps the stored one.
     #[uniffi::constructor]
-    pub fn open(data_dir: String) -> Res<Arc<Self>> {
-        Self::open_with(data_dir, Origin::User)
+    pub fn open(data_dir: String, locale: Option<String>) -> Res<Arc<Self>> {
+        Self::open_with(data_dir, Origin::User, locale)
     }
 
     /// Opens the store with `Origin::Mcp`: for tests and tools; the app never uses it.
     #[uniffi::constructor]
     pub fn open_as_agent(data_dir: String) -> Res<Arc<Self>> {
-        Self::open_with(data_dir, Origin::Mcp)
+        Self::open_with(data_dir, Origin::Mcp, None)
     }
 
     // Reads and settings
@@ -311,6 +370,14 @@ impl StrataStore {
             Ok(s) => s.data_dir().to_string_lossy().into_owned(),
             Err(e) => e.into_inner().data_dir().to_string_lossy().into_owned(),
         }
+    }
+
+    /// The stored locale, `"en"` or `"es"`.
+    pub fn locale(&self) -> Res<String> {
+        self.with(|s| s.locale()).map(|l| match l {
+            strata_core::Locale::En => "en".into(),
+            strata_core::Locale::Es => "es".into(),
+        })
     }
 
     pub fn data_version(&self) -> Res<i64> {

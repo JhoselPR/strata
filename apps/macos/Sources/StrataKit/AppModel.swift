@@ -34,7 +34,7 @@ public final class AppModel {
     @ObservationIgnored private var lastVersion: Int64 = 0
 
     public init(dataDir: URL) throws {
-        store = try StrataStore.open(dataDir: dataDir.path)
+        store = try StrataStore.open(dataDir: dataDir.path, locale: nil)
         reload()
     }
 

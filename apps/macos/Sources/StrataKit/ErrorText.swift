@@ -6,7 +6,7 @@ public enum ErrorText {
         switch e {
         case .NotFound(let kind, _):
             return "No se encontró el elemento (\(kind))."
-        case .Validation(let message), .InvalidKey(let message), .Other(let message):
+        case .Validation(_, _, let message), .InvalidKey(let message), .Other(let message):
             return message
         case .DuplicateKey(let message):
             return "Esa clave ya existe: \(message)"
@@ -20,8 +20,8 @@ public enum ErrorText {
             return "No se puede deshacer: esto cambió después (por ejemplo, desde Claude vía MCP)."
         case .InUse:
             return "Los datos están en uso por otra operación (por ejemplo, una restauración). Inténtalo de nuevo en un momento."
-        case .RuleViolation(let messages):
-            return messages.joined(separator: "\n")
+        case .RuleViolation(let violations):
+            return violations.map { "\($0)" }.joined(separator: "\n")
         }
     }
 

@@ -2,7 +2,7 @@ use strata_ffi::*;
 
 fn store() -> (tempfile::TempDir, std::sync::Arc<StrataStore>) {
     let dir = tempfile::tempdir().unwrap();
-    let s = StrataStore::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    let s = StrataStore::open(dir.path().to_string_lossy().into_owned(), None).unwrap();
     (dir, s)
 }
 
@@ -124,4 +124,58 @@ fn undo_labels_exposed() {
     let a = StrataStore::open_as_agent(s.data_dir()).unwrap();
     a.create_collection("B".into(), "folder".into(), "#336699".into()).unwrap();
     assert_eq!(s.undo_label().unwrap(), None);
+}
+
+#[test]
+fn validation_has_code_and_english() {
+    let (_d, s) = store();
+    let mut t = s.theme(None).unwrap();
+    t.colors.clear();
+    match s.set_theme(None, t) {
+        Err(StrataError::Validation { code, args, message }) => {
+            assert_eq!(code, "theme.colors_count");
+            assert!(args.is_empty());
+            assert_eq!(message, "theme needs 1 to 3 colors");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn rule_violation_is_structured() {
+    use strata_core::{Error, RequiredField, Violation};
+    let e = StrataError::from(Error::RuleViolation(vec![
+        Violation::WipLimit { limit: 1 },
+        Violation::MissingField(RequiredField::DueDate),
+        Violation::OnlyFrom { allowed: vec!["Doing".into()] },
+        Violation::PendingDependencies(2),
+    ]));
+    match e {
+        StrataError::RuleViolation { violations } => assert_eq!(
+            violations,
+            vec![
+                ViolationRecord::WipLimit { limit: 1 },
+                ViolationRecord::MissingField { field: "due_date".into() },
+                ViolationRecord::OnlyFrom { allowed: vec!["Doing".into()] },
+                ViolationRecord::PendingDependencies { count: 2 },
+            ]
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn open_with_locale_es() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = StrataStore::open(dir.path().to_string_lossy().into_owned(), Some("es".into())).unwrap();
+    assert_eq!(s.locale().unwrap(), "es");
+    drop(s);
+    let bad = StrataStore::open(dir.path().to_string_lossy().into_owned(), Some("fr".into()));
+    assert!(matches!(bad, Err(StrataError::Validation { code, .. }) if code == "locale.invalid"));
+}
+
+#[test]
+fn code_lists_are_exported() {
+    assert!(invalid_codes().contains(&"theme.colors_count".to_string()));
+    assert!(undo_codes().contains(&"collection.create".to_string()));
 }
