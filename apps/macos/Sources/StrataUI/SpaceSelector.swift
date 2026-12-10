@@ -11,9 +11,14 @@ struct SpaceSelector: View {
         HStack(spacing: 4) {
             chip(.general)
             Divider().frame(height: 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(spaces.ordered.dropFirst(), id: \.self) { chip($0) }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(spaces.ordered.dropFirst(), id: \.self) { chip($0).id($0) }
+                    }
+                }
+                .onChange(of: spaces.current) { _, space in
+                    withAnimation { proxy.scrollTo(space) }
                 }
             }
         }
@@ -26,7 +31,7 @@ struct SpaceSelector: View {
         let project = spaces.project(for: space)
         return Button { spaces.select(space) } label: {
             HStack(spacing: 4) {
-                Image(systemName: project?.symbol ?? "house")
+                Image(systemName: project.map { SpaceSymbol.name($0.symbol) } ?? "house")
                 if let project { Text(project.key).font(.caption) }
             }
             .padding(.horizontal, 8)
@@ -36,5 +41,7 @@ struct SpaceSelector: View {
         }
         .buttonStyle(.plain)
         .help(spaces.name(of: space))
+        .accessibilityLabel(spaces.name(of: space))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }

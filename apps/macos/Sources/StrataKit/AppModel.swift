@@ -26,6 +26,7 @@ public final class AppModel {
     /// Number of reloads done so far (for tests).
     public private(set) var reloadCount = 0
 
+    @ObservationIgnored private var reloadObservers: [() -> Void] = []
     @ObservationIgnored private var lastVersion: Int64 = 0
 
     public init(dataDir: URL) throws {
@@ -38,6 +39,11 @@ public final class AppModel {
     /// Message of the failure already shown, so a persistent cause alerts only once.
     @ObservationIgnored private var reportedFailure: String?
 
+    /// Registers a callback run after every successful reload, once the lists are updated.
+    public func addReloadObserver(_ observer: @escaping () -> Void) {
+        reloadObservers.append(observer)
+    }
+
     public func reload() {
         do {
             // Read the version first: a write landing mid-reload is picked up on the next tick.
@@ -49,6 +55,7 @@ public final class AppModel {
             undoLabel = try store.undoLabel()
             redoLabel = try store.redoLabel()
             reloadCount += 1
+            reloadObservers.forEach { $0() }
             reportedFailure = nil
         } catch {
             reportFailure(error)

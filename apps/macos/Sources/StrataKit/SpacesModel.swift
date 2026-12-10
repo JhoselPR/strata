@@ -5,11 +5,22 @@ import Observation
 @Observable
 public final class SpacesModel {
     private let app: AppModel
-    private var selected: Space = .general
+    /// The selected space. Reset to General as soon as its project disappears.
+    public private(set) var current: Space = .general
 
     public init(app: AppModel) {
         self.app = app
+        app.addReloadObserver { [weak self] in
+            MainActor.assumeIsolated { self?.normalize() }
+        }
     }
+
+    private func normalize() {
+        if !ordered.contains(current) { current = .general }
+    }
+
+    public var canSelectPrevious: Bool { ordered.first != current }
+    public var canSelectNext: Bool { ordered.last != current }
 
     /// General first, then pinned projects, then the rest, each in `list_projects` order.
     public var ordered: [Space] {
@@ -18,14 +29,9 @@ public final class SpacesModel {
         return [.general] + (pinned + rest).map { .project(id: $0.id) }
     }
 
-    /// The selected space; General when that project is gone (e.g. archived).
-    public var current: Space {
-        ordered.contains(selected) ? selected : .general
-    }
-
     /// Ignores spaces that do not exist.
     public func select(_ space: Space) {
-        if ordered.contains(space) { selected = space }
+        if ordered.contains(space) { current = space }
     }
 
     public func selectNext() { move(by: 1) }
@@ -52,6 +58,6 @@ public final class SpacesModel {
         let spaces = ordered
         guard let i = spaces.firstIndex(of: current) else { return }
         let j = min(max(i + offset, 0), spaces.count - 1)
-        selected = spaces[j]
+        current = spaces[j]
     }
 }

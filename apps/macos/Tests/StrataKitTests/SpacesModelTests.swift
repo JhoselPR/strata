@@ -75,3 +75,21 @@ private func seed(_ app: AppModel) throws -> [String] {
     spaces.select(.project(id: "nope"))
     #expect(spaces.current == .general)
 }
+
+@MainActor
+@Test func restore_after_archive_stays_in_general() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.select(.project(id: ids[0]))
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    _ = try other.archiveProject(id: ids[0])
+    app.refreshIfChanged()
+    #expect(spaces.current == .general)
+    _ = try other.restoreProject(id: ids[0])
+    app.refreshIfChanged()
+    #expect(app.projects.contains { $0.id == ids[0] })
+    #expect(spaces.current == .general)
+}
