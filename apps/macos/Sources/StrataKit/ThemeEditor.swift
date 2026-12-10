@@ -102,11 +102,13 @@ public final class ThemeEditor {
         commit(theme)
     }
 
-    /// Moves every field colour by the same amount, keeping the set's harmony; exact colours stay.
+    /// Moves the set by the same amount, keeping its harmony. The main colour always moves
+    /// (an exact one becomes a field colour, §5.6.6); exact secondary colours stay.
     public func moveSet(dHue: Double, dVividness: Double, committing: Bool) {
-        setColors(colors.map { c in
-            guard case .field(let h, let v) = c else { return c }
-            return .field(hue: Self.wrap(h + dHue), vividness: min(1, max(0, v + dVividness)))
+        setColors(colors.enumerated().map { i, c in
+            if case .exact = c, i > 0 { return c }
+            let p = c.fieldPosition
+            return .field(hue: Self.wrap(p.hue + dHue), vividness: min(1, max(0, p.vividness + dVividness)))
         }, committing: committing)
     }
 
@@ -142,15 +144,16 @@ public final class ThemeEditor {
     }
 
     /// Uses a typed code as is: 3 or 6 hex digits, with or without `#`. Returns false and
-    /// writes nothing for anything else.
+    /// writes nothing for anything else. `committing: false` (the macOS colour panel) keeps
+    /// the change open until `commitGesture()`, so a whole panel session is one undo step.
     @discardableResult
-    public func setExact(_ index: Int, hex: String) -> Bool {
+    public func setExact(_ index: Int, hex: String, committing: Bool = true) -> Bool {
         let code = hex.trimmingCharacters(in: .whitespaces)
         guard let rgb = RGB(hex: code.hasPrefix("#") ? code : "#" + code), colors.indices.contains(index)
         else { return false }
         var cs = colors
         cs[index] = .exact(hex: rgb.hex)
-        setColors(cs, committing: true)
+        setColors(cs, committing: committing)
         return true
     }
 

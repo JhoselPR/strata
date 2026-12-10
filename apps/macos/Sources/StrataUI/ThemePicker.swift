@@ -18,6 +18,8 @@ struct ThemePicker: View {
         }
     }
 
+    private var dark: Bool { scheme == .dark }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Picker(L("Mode"), selection: Binding(get: { editor.draft.mode }, set: { editor.setMode($0) })) {
@@ -28,20 +30,40 @@ struct ThemePicker: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            section(L("Colors (1 to 3)")) {
-                HStack(spacing: 6) {
-                    ForEach(Array(editor.colors.enumerated()), id: \.offset) { _, color in
-                        Circle().fill(Color(color.rgb(dark: scheme == .dark)))
-                            .frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.25)))
-                    }
-                    Spacer()
-                    Button { editor.removeLast() } label: { Image(systemName: "minus") }
-                        .disabled(editor.colors.count <= 1)
-                    Button { editor.addHarmonized() } label: { Image(systemName: "plus") }
-                        .disabled(editor.colors.count >= ThemeEditor.maxColors)
+            ColorField(points: editor.colors, dark: dark, onDrag: { index, position, delta in
+                if index == 0 {
+                    editor.moveSet(dHue: delta.hue, dVividness: delta.vividness, committing: false)
+                } else {
+                    editor.movePoint(index, to: position, committing: false)
                 }
-                hueRow { editor.rotate(toHue: $0) }
+            }, onEnd: { editor.commitGesture() })
+
+            HStack(spacing: 6) {
+                ForEach(ThemeEditor.quickHues, id: \.self) { hue in
+                    Button { editor.rotate(toHue: hue) } label: {
+                        Circle().fill(Color(ThemeColor.field(hue: hue, vividness: 0.25).rgb(dark: dark)))
+                            .frame(width: 20, height: 20)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Quick color"))
+                }
+                Spacer(minLength: 4)
+                Button { editor.removeLast() } label: { Image(systemName: "minus") }
+                    .disabled(editor.colors.count <= 1)
+                    .help(L("Remove the last color"))
+                Button { editor.addHarmonized() } label: { Image(systemName: "plus") }
+                    .disabled(editor.colors.count >= ThemeEditor.maxColors)
+                    .help(L("Add a matching color"))
+            }
+            .buttonStyle(.borderless)
+
+            section(L("Intensity")) {
+                Slider(
+                    value: Binding(get: { Double(editor.draft.intensity) }, set: { editor.setIntensity(Float($0), committing: false) }),
+                    in: 0...1,
+                    onEditingChanged: { if !$0 { editor.commitGesture() } }
+                )
             }
 
             section(L("Grain")) {
@@ -52,12 +74,16 @@ struct ThemePicker: View {
                 )
             }
 
-            section(L("Intensity")) {
-                Slider(
-                    value: Binding(get: { Double(editor.draft.intensity) }, set: { editor.setIntensity(Float($0), committing: false) }),
-                    in: 0...1,
-                    onEditingChanged: { if !$0 { editor.commitGesture() } }
-                )
+            section(L("Exact color")) {
+                ForEach(Array(editor.colors.enumerated()), id: \.offset) { index, color in
+                    HexField(color: color, dark: dark,
+                             apply: { editor.setExact(index, hex: $0, committing: $1) },
+                             commit: { editor.commitGesture() })
+                }
+                if let warning {
+                    Text(warning).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             section(L("Work area background")) {
@@ -71,14 +97,24 @@ struct ThemePicker: View {
                 if kind == .image {
                     Button(L("Change image…")) { chooseImage() }
                 }
-                if kind == .color {
-                    hueRow { editor.setBackgroundField(hue: $0, vividness: 0.4, committing: true) }
+                if case .color(let stored) = editor.draft.background, let bg = ThemeColor(stored: stored) {
+                    ColorField(points: [bg], dark: dark, onDrag: { _, position, _ in
+                        editor.setBackgroundField(hue: position.hue, vividness: position.vividness, committing: false)
+                    }, onEnd: { editor.commitGesture() })
                 }
             }
         }
         .padding(16)
-        .frame(width: 280)
+        .frame(width: 320)
         .onDisappear { editor.commitGesture() }
+    }
+
+    /// The note under the codes when an exact colour is outside the mode's range (§5.6.7).
+    private var warning: String? {
+        guard editor.colors.contains(where: { Legibility.isOutOfRange($0, dark: dark) }) else { return nil }
+        return dark
+            ? L("This color is lighter than usual in this mode; the text adjusts to stay readable.")
+            : L("This color is darker than usual in this mode; the text adjusts to stay readable.")
     }
 
     private func select(_ new: BackgroundKind) {
@@ -108,20 +144,6 @@ struct ThemePicker: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             content()
-        }
-    }
-
-    private func hueRow(pick: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 6) {
-            ForEach(ThemeEditor.quickHues, id: \.self) { hue in
-                Button { pick(hue) } label: {
-                    Circle().fill(Color(ThemeColor.field(hue: hue, vividness: 0.3).rgb(dark: scheme == .dark)))
-                        .frame(width: 22, height: 22)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.2)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
 }

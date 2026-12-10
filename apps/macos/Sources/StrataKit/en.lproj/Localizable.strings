@@ -6,6 +6,7 @@
 "1 day before" = "1 day before";
 "1 due" = "1 due";
 "1 open" = "1 open";
+"Add a matching color" = "Add a matching color";
 "Another project already uses that key." = "Another project already uses that key.";
 "Archive" = "Archive";
 "Archived" = "Archived";
@@ -25,7 +26,7 @@
 "Collection name" = "Collection name";
 "Collections" = "Collections";
 "Color" = "Color";
-"Colors (1 to 3)" = "Colors (1 to 3)";
+"Color field" = "Color field";
 "Coming soon" = "Coming soon";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Connect Claude to your tasks: the MCP server uses the same data as the app.";
 "Context" = "Context";
@@ -46,6 +47,7 @@
 "Delete “%@”" = "Delete “%@”";
 "Delete…" = "Delete…";
 "Each task can change it on its own." = "Each task can change it on its own.";
+"Exact color" = "Exact color";
 "Expand" = "Expand";
 "General" = "General";
 "Grain" = "Grain";
@@ -77,14 +79,17 @@
 "Notes" = "Notes";
 "On the due date" = "On the due date";
 "Open" = "Open";
+"Open the macOS color picker" = "Open the macOS color picker";
 "Pin" = "Pin";
 "Pinned" = "Pinned";
 "Previous Space" = "Previous Space";
 "Progress" = "Progress";
+"Quick color" = "Quick color";
 "Redo" = "Redo";
 "Redo %@" = "Redo %@";
 "Reminder time" = "Reminder time";
 "Reminders" = "Reminders";
+"Remove the last color" = "Remove the last color";
 "Rename" = "Rename";
 "Rename collection" = "Rename collection";
 "Rename project" = "Rename project";
@@ -109,6 +114,8 @@
 "The item was not found (%@)." = "The item was not found (%@).";
 "The key must be 2 to 4 letters (A–Z) and can't be GEN." = "The key must be 2 to 4 letters (A–Z) and can't be GEN.";
 "This collection has projects and there's no other collection to move them to. Create another collection first." = "This collection has projects and there's no other collection to move them to. Create another collection first.";
+"This color is darker than usual in this mode; the text adjusts to stay readable." = "This color is darker than usual in this mode; the text adjusts to stay readable.";
+"This color is lighter than usual in this mode; the text adjusts to stay readable." = "This color is lighter than usual in this mode; the text adjusts to stay readable.";
 "Type a key of 2 to 4 letters" = "Type a key of 2 to 4 letters";
 "Undo" = "Undo";
 "Undo %@" = "Undo %@";

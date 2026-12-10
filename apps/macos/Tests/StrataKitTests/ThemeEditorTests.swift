@@ -238,3 +238,38 @@ private func tempDir() -> URL {
     editor.commitGesture()
     #expect(try app.store.theme(scope: nil).intensity == 0.9)
 }
+
+@MainActor
+@Test func color_panel_changes_are_one_undo_step() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let editor = ThemeEditor(app: app)
+    editor.setMode(.dark)
+    let before = try app.store.theme(scope: nil)
+    for hex in ["#112233", "#223344", "#334455"] { editor.setExact(0, hex: hex, committing: false) }
+    #expect(editor.colors == [.exact(hex: "#334455")])
+    #expect(try app.store.theme(scope: nil) == before)
+    editor.commitGesture()
+    #expect(try app.store.theme(scope: nil).colors == ["exact:#334455"])
+    app.undo()
+    #expect(try app.store.theme(scope: nil) == before)
+}
+
+@MainActor
+@Test func dragging_an_exact_main_makes_it_a_field_color() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    var theme = ThemeEditor.defaultTheme
+    theme.colors = ["exact:#3FA7D6", "field:200,0.3", "exact:#112233"]
+    try app.store.setTheme(scope: nil, theme: theme)
+    let editor = ThemeEditor(app: app)
+    let start = editor.colors[0].fieldPosition
+    editor.moveSet(dHue: 10, dVividness: 0, committing: true)
+    guard case .field(let h, let v) = editor.colors[0] else { Issue.record("main is still exact"); return }
+    #expect(abs(h - (start.hue + 10)) < 1)
+    #expect(abs(v - start.vividness) < 0.01)
+    #expect(editor.draft.colors[1] == "field:210,0.30")
+    #expect(editor.draft.colors[2] == "exact:#112233") // a secondary exact colour stays
+}

@@ -16,7 +16,6 @@ struct ThemeBackground: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            .opacity(0.35 + 0.65 * Double(theme.intensity))
             Image(decorative: GrainTexture.image, scale: 1)
                 .resizable(resizingMode: .tile)
                 .blendMode(.overlay)
@@ -27,12 +26,22 @@ struct ThemeBackground: View {
     }
 
     private var gradientColors: [Color] {
-        let colors = theme.colors.compactMap { ThemeColor(stored: $0).map { Color($0.rgb(dark: scheme == .dark)) } }
+        // Intensity and the contrast push are already in `shown` (spec §5.6.7).
+        let colors = Self.rendered(theme, dark: scheme == .dark).shown.map { Color($0) }
         switch colors.count {
         case 0: return [.clear, .clear]
         case 1: return [colors[0], colors[0]]
         default: return colors
         }
+    }
+}
+
+extension ThemeBackground {
+    /// The theme as drawn in `dark` or light (what `ThemeEditor.rendered` gives for its own draft).
+    static func rendered(_ theme: ThemeRecord, dark: Bool) -> Legibility.Result {
+        let colors = theme.colors.compactMap(ThemeColor.init(stored:))
+        return Legibility.resolve(colors.isEmpty ? [.field(hue: 232, vividness: 0.55)] : colors,
+                                  intensity: Double(theme.intensity), dark: dark)
     }
 }
 

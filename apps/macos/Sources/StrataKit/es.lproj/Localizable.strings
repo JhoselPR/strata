@@ -6,6 +6,7 @@
 "1 day before" = "1 día antes";
 "1 due" = "1 vence";
 "1 open" = "1 abierta";
+"Add a matching color" = "Añadir un color que combine";
 "Another project already uses that key." = "Esa clave ya la usa otro proyecto.";
 "Archive" = "Archivar";
 "Archived" = "Archivados";
@@ -25,7 +26,7 @@
 "Collection name" = "Nombre de la colección";
 "Collections" = "Colecciones";
 "Color" = "Color";
-"Colors (1 to 3)" = "Colores (1 a 3)";
+"Color field" = "Campo de color";
 "Coming soon" = "Llega pronto";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.";
 "Context" = "Contexto";
@@ -46,6 +47,7 @@
 "Delete “%@”" = "Eliminar «%@»";
 "Delete…" = "Eliminar…";
 "Each task can change it on its own." = "Cada tarea puede cambiarlo por su cuenta.";
+"Exact color" = "Color exacto";
 "Expand" = "Expandir";
 "General" = "General";
 "Grain" = "Grano";
@@ -77,14 +79,17 @@
 "Notes" = "Notas";
 "On the due date" = "El día de fin";
 "Open" = "Abrir";
+"Open the macOS color picker" = "Abrir el selector de color de macOS";
 "Pin" = "Fijar";
 "Pinned" = "Fijadas";
 "Previous Space" = "Espacio anterior";
 "Progress" = "Progreso";
+"Quick color" = "Color rápido";
 "Redo" = "Rehacer";
 "Redo %@" = "Rehacer %@";
 "Reminder time" = "Hora del recordatorio";
 "Reminders" = "Recordatorios";
+"Remove the last color" = "Quitar el último color";
 "Rename" = "Renombrar";
 "Rename collection" = "Renombrar colección";
 "Rename project" = "Renombrar proyecto";
@@ -109,6 +114,8 @@
 "The item was not found (%@)." = "No se encontró el elemento (%@).";
 "The key must be 2 to 4 letters (A–Z) and can't be GEN." = "La clave debe tener de 2 a 4 letras (A–Z) y no puede ser GEN.";
 "This collection has projects and there's no other collection to move them to. Create another collection first." = "Esta colección tiene proyectos y no hay otra a la que moverlos. Crea antes otra colección.";
+"This color is darker than usual in this mode; the text adjusts to stay readable." = "Este color es más oscuro de lo habitual en este modo; el texto se ajusta para seguir legible.";
+"This color is lighter than usual in this mode; the text adjusts to stay readable." = "Este color es más claro de lo habitual en este modo; el texto se ajusta para seguir legible.";
 "Type a key of 2 to 4 letters" = "Escribe una clave de 2 a 4 letras";
 "Undo" = "Deshacer";
 "Undo %@" = "Deshacer %@";
