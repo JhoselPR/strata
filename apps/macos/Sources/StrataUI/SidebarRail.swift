@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import StrataKit
 
 /// The space-specific part of the sidebar, on a rail: while a swipe or a mouse drag is going
@@ -11,6 +12,8 @@ struct SidebarRail<Page: View>: View {
     @State private var mousePager: SpacePager?
     /// Resets by itself when the drag ends or is cancelled (SwiftUI skips onEnded on cancel).
     @GestureState private var dragging = false
+    /// The closed hand is on the cursor stack (pushed once per drag, popped once).
+    @State private var cursorPushed = false
     @State private var lastTranslation: CGFloat = 0
 
     private var width: CGFloat { SidebarMetrics.width }
@@ -58,10 +61,16 @@ struct SidebarRail<Page: View>: View {
                     }
                     lastTranslation = value.translation.width
                     spaces.pageProgress = mousePager?.progress ?? 0
+                    // The drag is a horizontal one: the content is in the hand.
+                    if !cursorPushed, (mousePager?.progress ?? 0) != 0 {
+                        NSCursor.closedHand.push()
+                        cursorPushed = true
+                    }
                 }
                 .onEnded { value in
                     let step = mousePager?.end(velocityX: value.velocity.width)
                     mousePager = nil
+                    releaseCursor()
                     Self.finish(step, spaces: spaces, reduce: reduce)
                 }
         )
@@ -70,7 +79,14 @@ struct SidebarRail<Page: View>: View {
         .onDisappear { cancelMouseDrag() }
     }
 
+    private func releaseCursor() {
+        guard cursorPushed else { return }
+        NSCursor.pop()
+        cursorPushed = false
+    }
+
     private func cancelMouseDrag() {
+        releaseCursor()
         guard mousePager != nil else { return }
         mousePager = nil
         Self.finish(nil, spaces: spaces, reduce: reduce)
