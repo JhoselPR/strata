@@ -74,6 +74,35 @@ private func tempDir() -> URL {
     model.perform { _ = try $0.createProject(collectionId: cid, name: "Uno", key: "ABC", symbol: "folder") }
     #expect(model.alert == nil)
     model.perform { _ = try $0.createProject(collectionId: cid, name: "Dos", key: "ABC", symbol: "folder") }
+    #expect(model.alert?.message.hasPrefix("Esa clave ya existe") == true)
+}
+
+@MainActor
+@Test func failing_reload_alerts_once() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = try AppModel(dataDir: dir)
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    struct Boom: Error {}
+    model.reloadHook = { throw Boom() }
+    _ = try other.createCollection(name: "A", symbol: "tray", color: "#112233")
+    model.refreshIfChanged()
+    let first = model.alert
+    #expect(first != nil)
+    model.alert = nil // user dismisses
+    let count = model.reloadCount
+    for _ in 0..<3 { model.refreshIfChanged() }
+    #expect(model.alert == nil)
+    #expect(model.reloadCount == count)
+    // A later change that fails with the same cause stays quiet; recovery re-arms alerts.
+    _ = try other.createCollection(name: "B", symbol: "tray", color: "#112233")
+    model.refreshIfChanged()
+    #expect(model.alert == nil)
+    model.reloadHook = nil
+    model.reload()
+    #expect(model.collections.count == 2)
+    model.reloadHook = { throw Boom() }
+    model.reload()
     #expect(model.alert != nil)
 }
 

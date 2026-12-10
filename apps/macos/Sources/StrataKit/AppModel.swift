@@ -33,21 +33,43 @@ public final class AppModel {
         reload()
     }
 
+    /// Test seam: runs inside `reload()` so tests can simulate a failing reload.
+    @ObservationIgnored var reloadHook: (() throws -> Void)?
+    /// Message of the failure already shown, so a persistent cause alerts only once.
+    @ObservationIgnored private var reportedFailure: String?
+
     public func reload() {
         do {
+            // Read the version first: a write landing mid-reload is picked up on the next tick.
+            // It is recorded before the lists so a failing reload is not retried until the next change.
+            lastVersion = try store.dataVersion()
+            try reloadHook?()
             collections = try store.listCollections()
             projects = try store.listProjects(includeArchived: false)
             undoLabel = try store.undoLabel()
             redoLabel = try store.redoLabel()
-            lastVersion = try store.dataVersion()
             reloadCount += 1
+            reportedFailure = nil
         } catch {
-            alert = AppAlert(title: "No se pudo cargar", message: ErrorText.message(error))
+            reportFailure(error)
         }
     }
 
+    private func reportFailure(_ error: Error) {
+        let text = ErrorText.message(error)
+        guard text != reportedFailure else { return }
+        reportedFailure = text
+        alert = AppAlert(title: "No se pudo cargar", message: text)
+    }
+
     public func refreshIfChanged() {
-        guard let v = try? store.dataVersion(), v != lastVersion else { return }
+        do {
+            let v = try store.dataVersion()
+            guard v != lastVersion else { return }
+        } catch {
+            reportFailure(error)
+            return
+        }
         reload()
     }
 
