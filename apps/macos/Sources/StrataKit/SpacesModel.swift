@@ -10,9 +10,7 @@ public final class SpacesModel {
 
     public init(app: AppModel) {
         self.app = app
-        app.addReloadObserver { [weak self] in
-            MainActor.assumeIsolated { self?.normalize() }
-        }
+        app.addReloadObserver { [weak self] in self?.normalize() }
     }
 
     private func normalize() {

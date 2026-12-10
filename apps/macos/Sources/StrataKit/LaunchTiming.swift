@@ -5,7 +5,7 @@ import Darwin
 /// `launch-ready <ms>` to stderr once, counted from the process start time
 /// (kernel `p_starttime`), so it includes dyld and runtime startup.
 public enum LaunchTiming {
-    nonisolated(unsafe) private static var reported = false
+    @MainActor private static var reported = false
 
     /// Milliseconds since this process started, or nil if the kernel does not say.
     public static func millisecondsSinceProcessStart() -> Int? {

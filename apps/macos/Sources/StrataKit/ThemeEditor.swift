@@ -35,9 +35,7 @@ public final class ThemeEditor {
         self.app = app
         self.space = space
         load()
-        app.addReloadObserver { [weak self] in
-            MainActor.assumeIsolated { self?.reloadIfIdle() }
-        }
+        app.addReloadObserver { [weak self] in self?.reloadIfIdle() }
     }
 
     /// Switches to another space's theme.

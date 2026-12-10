@@ -8,15 +8,18 @@ public struct RootView: View {
     @Bindable var sidebar: SidebarModel
     @Bindable var spaces: SpacesModel
     let collections: CollectionsModel
-    @State private var theme: ThemeEditor
+    let theme: ThemeEditor
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    public init(model: AppModel, sidebar: SidebarModel, spaces: SpacesModel, collections: CollectionsModel) {
+    public init(
+        model: AppModel, sidebar: SidebarModel, spaces: SpacesModel,
+        collections: CollectionsModel, theme: ThemeEditor
+    ) {
         self.model = model
         self.sidebar = sidebar
         self.spaces = spaces
         self.collections = collections
-        _theme = State(initialValue: ThemeEditor(app: model))
+        self.theme = theme
     }
 
     public var body: some View {

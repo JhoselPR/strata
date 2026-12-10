@@ -7,6 +7,7 @@ struct StrataApp: App {
     private let model: AppModel?
     private let spaces: SpacesModel?
     private let collections: CollectionsModel?
+    private let theme: ThemeEditor?
     private let openError: String?
     private let settings: SettingsModel?
     private let dataDir: URL
@@ -27,6 +28,7 @@ struct StrataApp: App {
             let spacesModel = SpacesModel(app: app)
             spaces = spacesModel
             collections = CollectionsModel(app: app)
+            theme = ThemeEditor(app: app)
             settings = SettingsModel(app: app)
             openError = nil
             // Restored before the first frame so the window never flashes General.
@@ -37,6 +39,7 @@ struct StrataApp: App {
             model = nil
             spaces = nil
             collections = nil
+            theme = nil
             settings = nil
             session = nil
             openError = ErrorText.message(error)
@@ -45,8 +48,8 @@ struct StrataApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let model, let spaces, let collections {
-                RootView(model: model, sidebar: sidebar, spaces: spaces, collections: collections)
+            if let model, let spaces, let collections, let theme {
+                RootView(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme)
                     .onAppear {
                         // After the first frame is queued; the first reload ran in AppModel.init.
                         DispatchQueue.main.async { LaunchTiming.reportReadyOnce() }
