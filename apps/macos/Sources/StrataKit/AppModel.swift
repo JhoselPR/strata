@@ -80,8 +80,29 @@ public final class AppModel {
     private func reportFailure(_ error: Error) {
         let text = ErrorText.message(error)
         guard text != reportedFailure else { return }
+        // An alert already on screen is not replaced; the failure stays unreported
+        // so it is retried on the next occurrence.
+        guard alert == nil else { return }
         reportedFailure = text
         alert = AppAlert(title: "No se pudo cargar", message: text)
+    }
+
+    /// Message of the last failure shown per source (e.g. the project header), so a
+    /// persistent cause alerts once until the source succeeds again.
+    @ObservationIgnored private var reportedBySource: [String: String] = [:]
+
+    /// Alerts about a load failure from a secondary source, once per cause and never
+    /// over an alert already showing.
+    public func reportLoadFailure(_ error: Error, source: String, title: String) {
+        let text = ErrorText.message(error)
+        guard reportedBySource[source] != text, alert == nil else { return }
+        reportedBySource[source] = text
+        alert = AppAlert(title: title, message: text)
+    }
+
+    /// Marks a source healthy again so a later failure alerts anew.
+    public func clearLoadFailure(source: String) {
+        reportedBySource[source] = nil
     }
 
     public func refreshIfChanged() {

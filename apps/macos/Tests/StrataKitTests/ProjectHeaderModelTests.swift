@@ -28,10 +28,15 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     )
     #expect(header.shortDescription == "Título")
     #expect(header.breadcrumb == "Trabajo › Strata")
-    #expect(header.summaryLine == "3 abiertas · 1 vencen esta semana")
+    #expect(header.summaryLine == "3 abiertas · 1 vence esta semana")
     #expect(header.nextTask == "CX-4 Pintar")
     #expect(header.progress == 0.25)
     #expect(header.links.map(\.title) == ["Repo"])
+
+    let one = SummaryRecord(open: 1, dueThisWeek: 1, nextTask: nil, done: 0, total: 1)
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: one).summaryLine == "1 abierta · 1 vence esta semana")
+    let two = SummaryRecord(open: 3, dueThisWeek: 2, nextTask: nil, done: 0, total: 3)
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: two).summaryLine == "3 abiertas · 2 vencen esta semana")
 
     let long = ProjectHeaderModel(project: record(description: "\n\n## " + String(repeating: "a", count: 300)), collectionName: nil, summary: nil)
     #expect(long.shortDescription.count == 140)
@@ -92,4 +97,36 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     #expect(ProjectHeaderModel.today(now: date, timeZone: TimeZone(identifier: "UTC")!) == "2026-12-09")
     #expect(ProjectHeaderModel.today(now: date, timeZone: TimeZone(identifier: "Pacific/Kiritimati")!) == "2026-12-09")
     #expect(ProjectHeaderModel.today(now: date, timeZone: TimeZone(identifier: "Pacific/Pago_Pago")!) == "2026-12-08")
+}
+
+@Test func only_web_and_mail_links_are_kept() {
+    let header = ProjectHeaderModel(project: record(links: [
+        LinkRecord(title: "a", url: "file:///etc/passwd"),
+        LinkRecord(title: "b", url: "x-apple.systempreferences:com.apple.preference"),
+        LinkRecord(title: "c", url: "https://example.com"),
+        LinkRecord(title: "d", url: "mailto:a@b.com"),
+        LinkRecord(title: "e", url: "HTTP://example.com"),
+    ]), collectionName: nil, summary: nil)
+    #expect(header.links.map(\.title) == ["c", "d", "e"])
+}
+
+@MainActor
+@Test func recurring_header_failure_alerts_once_and_keeps_other_alerts() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    var ghost = record()
+    ghost.id = "no-existe"
+    _ = ProjectHeaderModel.load(app: app, project: ghost, today: "2026-12-09")
+    let first = app.alert
+    #expect(first != nil)
+    app.alert = nil
+    _ = ProjectHeaderModel.load(app: app, project: ghost, today: "2026-12-09")
+    #expect(app.alert == nil)
+
+    let other = AppAlert(title: "Otra", message: "x")
+    app.alert = other
+    app.clearLoadFailure(source: "project-header")
+    _ = ProjectHeaderModel.load(app: app, project: ghost, today: "2026-12-09")
+    #expect(app.alert == other)
 }

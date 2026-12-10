@@ -19,6 +19,8 @@ public struct ProjectHeaderModel: Equatable {
     public let progress: Double
 
     public static let maxDescriptionLength = 140
+    /// Links may come from agents: only these schemes are ever opened.
+    static let openableSchemes: Set<String> = ["http", "https", "mailto"]
 
     public init(project: ProjectRecord, collectionName: String?, summary: SummaryRecord?) {
         breadcrumb = [collectionName, project.name].compactMap { $0 }.joined(separator: " › ")
@@ -26,12 +28,15 @@ public struct ProjectHeaderModel: Equatable {
         shortDescription = Self.shortDescription(of: project.descriptionMd)
         links = project.links.compactMap { link in
             let text = link.url.trimmingCharacters(in: .whitespaces)
-            guard let url = URL(string: text), url.scheme != nil else { return nil }
+            guard let url = URL(string: text), let scheme = url.scheme?.lowercased(),
+                  Self.openableSchemes.contains(scheme) else { return nil }
             let title = link.title.trimmingCharacters(in: .whitespaces)
             return HeaderLink(title: title.isEmpty ? (url.host ?? text) : title, url: url)
         }
         let s = summary ?? SummaryRecord(open: 0, dueThisWeek: 0, nextTask: nil, done: 0, total: 0)
-        summaryLine = "\(s.open) abiertas · \(s.dueThisWeek) vencen esta semana"
+        let opens = s.open == 1 ? "1 abierta" : "\(s.open) abiertas"
+        let dues = s.dueThisWeek == 1 ? "1 vence" : "\(s.dueThisWeek) vencen"
+        summaryLine = "\(opens) · \(dues) esta semana"
         nextTask = s.nextTask.map { "\($0.displayId) \($0.title)" }
         progress = s.total == 0 ? 0 : Double(s.done) / Double(s.total)
     }
@@ -57,9 +62,11 @@ public struct ProjectHeaderModel: Equatable {
     @MainActor
     public static func load(app: AppModel, project: ProjectRecord, today: String) -> ProjectHeaderModel {
         do {
-            return try load(store: app.store, project: project, today: today)
+            let header = try load(store: app.store, project: project, today: today)
+            app.clearLoadFailure(source: "project-header")
+            return header
         } catch {
-            app.alert = AppAlert(title: "No se pudo cargar el resumen", message: ErrorText.message(error))
+            app.reportLoadFailure(error, source: "project-header", title: "No se pudo cargar el resumen")
             let name = app.collections.first { $0.id == project.collectionId }?.name
             return ProjectHeaderModel(project: project, collectionName: name, summary: nil)
         }
