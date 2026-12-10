@@ -61,7 +61,7 @@ fn map(e: Error, dependents: impl FnOnce(&[Id]) -> String) -> ToolError {
         ),
         Error::DependencyCycle => "that dependency would create a cycle".into(),
         Error::HasDependents(ids) => dependents(&ids),
-        Error::Validation(m) => m,
+        Error::Validation(m) => m.english(),
         Error::InUse => "data is being restored; try again in a moment".into(),
         Error::InvalidKey(m) => format!("invalid key: {m}"),
         Error::DuplicateKey(m) => format!("duplicate key: {m}"),

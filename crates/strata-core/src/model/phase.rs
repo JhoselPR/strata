@@ -10,7 +10,7 @@ use crate::model::label::ensure_scope;
 use crate::model::task::Task;
 use crate::model::{ensure_writable, non_empty, sort_at, validate_color};
 use crate::text::normalize;
-use crate::{Error, Id, PhaseRules, Result, Row, Store, Tx};
+use crate::{Id, PhaseRules, Result, Row, Store, Tx};
 
 /// Where tasks and phases live: the General space or one project.
 /// Stored as TEXT: `"general"` or the project's id.
@@ -141,7 +141,7 @@ fn ensure_unique(tx: &Tx<'_>, scope: Scope, name: &str, except: Option<Id>) -> R
         .iter()
         .any(|p| Some(p.id) != except && normalize(&p.name) == wanted);
     if taken {
-        return Err(Error::Validation(format!("phase already exists: {name}")));
+        return Err(crate::invalid::invalid("phase.exists", [name]));
     }
     Ok(())
 }
@@ -230,20 +230,14 @@ impl Store {
             ensure_writable(tx, phase.scope)?;
             let target = tx.get::<Phase>(move_tasks_to)?;
             if target.id == phase.id {
-                return Err(Error::Validation(
-                    "cannot move tasks to the phase being deleted".into(),
-                ));
+                return Err(crate::invalid::invalid0("phase.delete_into_itself"));
             }
             if target.scope != phase.scope {
-                return Err(Error::Validation(
-                    "target phase belongs to another scope".into(),
-                ));
+                return Err(crate::invalid::invalid0("phase.target_scope"));
             }
             let siblings = tx.query::<Phase>("scope = ?1", &[&phase.scope.to_string()])?;
             if siblings.len() <= 1 {
-                return Err(Error::Validation(
-                    "cannot delete the last phase of a scope".into(),
-                ));
+                return Err(crate::invalid::invalid0("phase.delete_last"));
             }
             let mut last = tx
                 .query::<Task>(
@@ -271,23 +265,17 @@ impl Store {
     /// Replaces a phase's rules. `only_from` must name other phases of the same scope.
     pub fn set_phase_rules(&mut self, id: Id, rules: PhaseRules) -> Result<Phase> {
         if rules.wip_limit == Some(0) {
-            return Err(Error::Validation(
-                "wip_limit must be at least 1 (use None for no limit)".into(),
-            ));
+            return Err(crate::invalid::invalid0("phase.wip_min"));
         }
         self.write("Reglas de fase", |tx| {
             let phase = tx.get::<Phase>(id)?;
             ensure_writable(tx, phase.scope)?;
             for from in &rules.only_from {
                 if *from == id {
-                    return Err(Error::Validation(
-                        "only_from cannot include the phase itself".into(),
-                    ));
+                    return Err(crate::invalid::invalid0("phase.only_from_self"));
                 }
                 if tx.get::<Phase>(*from)?.scope != phase.scope {
-                    return Err(Error::Validation(format!(
-                        "phase {from} belongs to another scope"
-                    )));
+                    return Err(crate::invalid::invalid("phase.only_from_scope", [from]));
                 }
             }
             tx.update::<Phase>(id, "rules", json!(rules))?;

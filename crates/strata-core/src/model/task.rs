@@ -151,9 +151,10 @@ pub(crate) fn date_in_range(date: NaiveDate) -> bool {
 /// `Validation` unless `date` (if any) is within `MIN_DATE..=MAX_DATE`.
 pub(crate) fn validate_date_range(field: &str, date: Option<NaiveDate>) -> Result<()> {
     match date {
-        Some(d) if !date_in_range(d) => Err(Error::Validation(format!(
-            "{field} {d} is outside {MIN_DATE}..={MAX_DATE}"
-        ))),
+        Some(d) if !date_in_range(d) => Err(crate::invalid::invalid(
+            "task.date_range",
+            [field.to_string(), d.to_string(), MIN_DATE.to_string(), MAX_DATE.to_string()],
+        )),
         _ => Ok(()),
     }
 }
@@ -166,9 +167,7 @@ pub(crate) fn validate_dates(start: Option<NaiveDate>, due: Option<NaiveDate>) -
 
 fn validate_order(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()> {
     match (start, due) {
-        (Some(s), Some(d)) if s > d => Err(Error::Validation(format!(
-            "start_date {s} is after due_date {d}"
-        ))),
+        (Some(s), Some(d)) if s > d => Err(crate::invalid::invalid("task.start_after_due", [s, d])),
         _ => Ok(()),
     }
 }
@@ -176,9 +175,7 @@ fn validate_order(start: Option<NaiveDate>, due: Option<NaiveDate>) -> Result<()
 fn validate_labels(tx: &Tx<'_>, scope: Scope, label_ids: &[Id]) -> Result<()> {
     for id in label_ids {
         if tx.get::<Label>(*id)?.scope != scope {
-            return Err(Error::Validation(format!(
-                "label {id} belongs to another scope"
-            )));
+            return Err(crate::invalid::invalid("task.label_scope", [id]));
         }
     }
     Ok(())
@@ -186,9 +183,7 @@ fn validate_labels(tx: &Tx<'_>, scope: Scope, label_ids: &[Id]) -> Result<()> {
 
 fn ensure_phase_in_scope(tx: &Tx<'_>, phase_id: Id, scope: Scope) -> Result<()> {
     if tx.get::<Phase>(phase_id)?.scope != scope {
-        return Err(Error::Validation(format!(
-            "phase {phase_id} belongs to another scope"
-        )));
+        return Err(crate::invalid::invalid("task.phase_scope", [phase_id]));
     }
     Ok(())
 }
@@ -197,7 +192,7 @@ fn ensure_phase_in_scope(tx: &Tx<'_>, phase_id: Id, scope: Scope) -> Result<()> 
 /// (numbers are never reused, so there is no wrapping around).
 pub(crate) fn next_number(n: u32) -> Result<u32> {
     n.checked_add(1)
-        .ok_or_else(|| Error::Validation("no task numbers left in this scope".into()))
+        .ok_or_else(|| crate::invalid::invalid0("task.numbers_exhausted"))
 }
 
 /// Takes the scope's next task number and advances the counter, inside the
@@ -235,7 +230,7 @@ fn place(column: &[(Id, f64)], before: Option<Id>) -> Result<f64> {
         Some(b) => column
             .iter()
             .position(|(id, _)| *id == b)
-            .ok_or_else(|| Error::Validation(format!("task {b} is not in the target phase")))?,
+            .ok_or_else(|| crate::invalid::invalid("task.not_in_phase", [b]))?,
     };
     Ok(sort_at(&sorts, index))
 }
@@ -278,7 +273,7 @@ pub(crate) fn create_task_in(tx: &mut Tx<'_>, new: NewTask, title: String) -> Re
             .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&new.scope.to_string()])?
             .first()
             .map(|p| p.id)
-            .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
+            .ok_or_else(|| crate::invalid::invalid0("scope.no_phases"))?,
     };
     validate_labels(tx, new.scope, &new.label_ids)?;
     if let Some(id) = new.assignee_id {
@@ -482,7 +477,7 @@ impl Store {
             let before = writable_task(tx, id)?;
             ensure_writable(tx, target)?;
             if before.scope == target {
-                return Err(Error::Validation("task is already in that scope".into()));
+                return Err(crate::invalid::invalid0("task.same_scope"));
             }
             ensure_scope(tx, target)?;
             let phase_id = match phase_id {
@@ -494,7 +489,7 @@ impl Store {
                     .query::<Phase>("scope = ?1 ORDER BY sort, id", &[&target.to_string()])?
                     .first()
                     .map(|p| p.id)
-                    .ok_or_else(|| Error::Validation("scope has no phases".into()))?,
+                    .ok_or_else(|| crate::invalid::invalid0("scope.no_phases"))?,
             };
             let key_of = |tx: &Tx<'_>, scope: Scope| -> Result<String> {
                 Ok(match scope {
@@ -570,7 +565,7 @@ pub(crate) fn move_task_in(tx: &mut Tx<'_>, id: Id, to: MoveTo, force: bool) -> 
     let before = writable_task(tx, id)?;
     ensure_phase_in_scope(tx, to.phase_id, before.scope)?;
     if to.before == Some(id) {
-        return Err(Error::Validation("a task cannot go before itself".into()));
+        return Err(crate::invalid::invalid0("task.before_itself"));
     }
     let violations = if to.phase_id == before.phase_id {
         Vec::new()

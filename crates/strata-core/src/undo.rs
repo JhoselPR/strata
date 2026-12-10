@@ -218,7 +218,7 @@ fn apply(tx: &mut Tx<'_>, step: Step, dir: Direction) -> Result<()> {
         Direction::Undo => (new, old),
         Direction::Redo => (old, new),
     };
-    let malformed = || Error::Validation(format!("malformed event on {table}.{field}"));
+    let malformed = || crate::invalid::invalid("internal", [format!("malformed event on {table}.{field}")]);
     if field == "*" {
         let current = tx.row_json(&table, entity)?;
         if without_bookkeeping(&table, current) != without_bookkeeping(&table, expected) {

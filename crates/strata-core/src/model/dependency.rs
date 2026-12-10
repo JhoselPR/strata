@@ -123,12 +123,10 @@ impl Store {
                 NewDependency::External { text } => dep.text = Some(text),
                 NewDependency::Task { task_id: target } => {
                     if target == task_id {
-                        return Err(Error::Validation("a task cannot depend on itself".into()));
+                        return Err(crate::invalid::invalid0("dependency.self"));
                     }
                     if tx.get::<Task>(target)?.scope != task.scope {
-                        return Err(Error::Validation(
-                            "a task can only depend on tasks of its own scope".into(),
-                        ));
+                        return Err(crate::invalid::invalid0("dependency.cross_scope"));
                     }
                     if reaches(tx, target, task_id)? {
                         return Err(Error::DependencyCycle);
@@ -155,9 +153,7 @@ impl Store {
             let dep = tx.get::<Dependency>(id)?;
             writable_task(tx, dep.task_id)?;
             if dep.kind == DependencyKind::Task {
-                return Err(Error::Validation(
-                    "a task dependency resolves when its target is done".into(),
-                ));
+                return Err(crate::invalid::invalid0("dependency.resolves_by_phase"));
             }
             tx.update::<Dependency>(id, "resolved_manual", json!(resolved))?;
             tx.get(id)

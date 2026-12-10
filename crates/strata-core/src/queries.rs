@@ -11,7 +11,7 @@ use rusqlite::ToSql;
 use crate::model::label::Label;
 use crate::text::normalize;
 use crate::write::query_rows;
-use crate::{Error, Id, Result, Scope, Store, Task};
+use crate::{Id, Result, Scope, Store, Task};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TaskQuery {
@@ -59,7 +59,7 @@ fn week_bounds(day: NaiveDate) -> Result<(NaiveDate, NaiveDate)> {
     let sunday = monday.and_then(|m| m.checked_add_signed(Duration::days(6)));
     match (monday, sunday) {
         (Some(monday), Some(sunday)) => Ok((monday, sunday)),
-        _ => Err(Error::Validation(format!("no full week around {day}"))),
+        _ => Err(crate::invalid::invalid("week.out_of_range", [day])),
     }
 }
 
@@ -69,12 +69,12 @@ fn parse_scope(s: &str) -> Result<Scope> {
     } else {
         s.parse()
             .map(Scope::Project)
-            .map_err(|_| Error::Validation(format!("invalid scope: {s}")))
+            .map_err(|_| crate::invalid::invalid("scope.invalid", [s]))
     }
 }
 
 fn parse_day(s: &str) -> Result<NaiveDate> {
-    NaiveDate::parse_from_str(s, DAY).map_err(|_| Error::Validation(format!("invalid date: {s}")))
+    NaiveDate::parse_from_str(s, DAY).map_err(|_| crate::invalid::invalid("date.invalid", [s]))
 }
 
 /// Builds `WHERE` fragments with numbered placeholders.

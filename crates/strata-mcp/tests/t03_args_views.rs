@@ -254,7 +254,8 @@ fn other_error_messages() {
         failed(from_core(Error::DependencyCycle)),
         "that dependency would create a cycle"
     );
-    assert_eq!(failed(from_core(Error::Validation("bad".into()))), "bad");
+    let bad = strata_core::Invalid { code: "internal", args: vec!["bad".into()] };
+    assert_eq!(failed(from_core(Error::Validation(bad))), "bad");
     assert_eq!(
         failed(from_core(Error::InUse)),
         "data is being restored; try again in a moment"

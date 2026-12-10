@@ -159,7 +159,7 @@ fn failed_write_is_atomic() {
     };
     let result: strata_core::Result<()> = store.write("create", |tx| {
         tx.insert(&c)?;
-        Err(Error::Validation("boom".into()))
+        Err(Error::Validation(strata_core::Invalid { code: "internal", args: vec!["boom".into()] }))
     });
     assert!(matches!(result, Err(Error::Validation(_))));
     assert!(store.list_collections().unwrap().is_empty());

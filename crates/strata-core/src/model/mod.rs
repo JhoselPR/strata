@@ -35,7 +35,7 @@ pub(crate) fn writable_task(tx: &Tx<'_>, task_id: Id) -> Result<Task> {
 pub(crate) fn non_empty(field: &str, value: &str) -> Result<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err(Error::Validation(format!("{field} cannot be empty")));
+        return Err(crate::invalid::invalid("field.empty", [field]));
     }
     Ok(trimmed.to_owned())
 }
@@ -48,7 +48,7 @@ pub(crate) fn validate_color(color: &str) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(Error::Validation(format!("color must be #RRGGBB: {color}")))
+        Err(crate::invalid::invalid("color.invalid", [color]))
     }
 }
 

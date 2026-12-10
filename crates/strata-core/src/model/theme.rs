@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::model::{ensure_writable, validate_color};
-use crate::{Error, Id, Project, Result, Scope, Store, Tx};
+use crate::{Id, Project, Result, Scope, Store, Tx};
 
 pub(crate) const GENERAL_KEY: &str = "theme.general";
 /// Entity id of the history event recorded for General's theme (it has no row).
@@ -77,19 +77,19 @@ pub fn validate_theme_color(color: &str) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(Error::Validation(format!("theme color must be #RRGGBB or field:H,V: {color}")))
+        Err(crate::invalid::invalid("theme.color_invalid", [color]))
     }
 }
 
 /// Checks everything but whether a background image exists.
 pub(crate) fn check_theme_values(theme: &Theme) -> Result<()> {
     if !(1..=3).contains(&theme.colors.len()) {
-        return Err(Error::Validation("theme needs 1 to 3 colors".into()));
+        return Err(crate::invalid::invalid0("theme.colors_count"));
     }
     theme.colors.iter().try_for_each(|c| validate_theme_color(c))?;
     for (name, v) in [("grain", theme.grain), ("intensity", theme.intensity)] {
         if !(0.0..=1.0).contains(&v) {
-            return Err(Error::Validation(format!("{name} must be within 0..=1")));
+            return Err(crate::invalid::invalid("theme.range", [name]));
         }
     }
     if let Background::Color(c) = &theme.background {
@@ -123,7 +123,7 @@ impl Store {
         check_theme_values(theme)?;
         if let Background::Image(rel) = &theme.background {
             if !self.attachment_path(rel)?.is_file() {
-                return Err(Error::Validation(format!("attachment not found: {rel}")));
+                return Err(crate::invalid::invalid("attachment.not_found", [rel]));
             }
         }
         Ok(())

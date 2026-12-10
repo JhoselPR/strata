@@ -39,7 +39,7 @@ impl Origin {
         match s {
             "user" => Ok(Origin::User),
             "mcp" => Ok(Origin::Mcp),
-            other => Err(Error::Validation(format!("unknown origin: {other}"))),
+            other => Err(crate::invalid::invalid("origin.unknown", [other])),
         }
     }
 }

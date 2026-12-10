@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use crate::model::dependency::{Dependency, DependencyKind};
 use crate::model::{non_empty, validate_color};
 use crate::text::normalize;
-use crate::{Error, Id, Result, Row, Store, Task, Tx};
+use crate::{Id, Result, Row, Store, Task, Tx};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Person {
@@ -27,7 +27,7 @@ fn ensure_unique(tx: &Tx<'_>, name: &str, except: Option<Id>) -> Result<()> {
         .iter()
         .any(|p| Some(p.id) != except && normalize(&p.name) == wanted);
     if taken {
-        return Err(Error::Validation(format!("person already exists: {name}")));
+        return Err(crate::invalid::invalid("person.exists", [name]));
     }
     Ok(())
 }

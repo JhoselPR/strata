@@ -69,7 +69,7 @@ struct General {
 }
 
 fn invalid(msg: impl Into<String>) -> Error {
-    Error::Validation(msg.into())
+    crate::invalid::invalid("export.invalid", [msg.into()])
 }
 
 fn zip_err(e: zip::result::ZipError) -> Error {

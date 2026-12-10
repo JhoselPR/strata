@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use crate::model::{ensure_writable, non_empty, validate_color};
 use crate::text::normalize;
-use crate::{Error, Id, Project, Result, Row, Scope, Store, Task, Tx};
+use crate::{Id, Project, Result, Row, Scope, Store, Task, Tx};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Label {
@@ -27,7 +27,7 @@ fn ensure_unique(tx: &Tx<'_>, scope: Scope, name: &str, except: Option<Id>) -> R
         .iter()
         .any(|l| Some(l.id) != except && normalize(&l.name) == wanted);
     if taken {
-        return Err(Error::Validation(format!("label already exists: {name}")));
+        return Err(crate::invalid::invalid("label.exists", [name]));
     }
     Ok(())
 }

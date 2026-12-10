@@ -40,7 +40,7 @@ fn known_table(table: &str) -> Result<&'static str> {
         .iter()
         .find(|(name, _)| *name == table)
         .map(|(name, _)| *name)
-        .ok_or_else(|| Error::Validation(format!("unknown table: {table}")))
+        .ok_or_else(|| crate::invalid::invalid("internal", [format!("unknown table: {table}")]))
 }
 
 pub(crate) fn json_columns(table: &str) -> &'static [&'static str] {
@@ -103,7 +103,7 @@ fn columns(conn: &Connection, table: &'static str) -> Result<Vec<Column>> {
 fn column<'c>(cols: &'c [Column], table: &str, field: &str) -> Result<&'c Column> {
     cols.iter()
         .find(|c| c.name == field)
-        .ok_or_else(|| Error::Validation(format!("{table} has no field {field}")))
+        .ok_or_else(|| crate::invalid::invalid("internal", [format!("{table} has no field {field}")]))
 }
 
 fn quote(ident: &str) -> String {
@@ -124,9 +124,7 @@ fn to_sql(v: &Value, kind: Kind) -> Result<SqlValue> {
         },
         (Kind::Real | Kind::Plain, Value::String(s)) => SqlValue::Text(s.clone()),
         _ => {
-            return Err(Error::Validation(format!(
-                "value {v} does not fit a {kind:?} column"
-            )))
+            return Err(crate::invalid::invalid("internal", [format!("value {v} does not fit a {kind:?} column")]))
         }
     })
 }
@@ -141,14 +139,14 @@ fn from_sql(v: ValueRef<'_>, kind: Kind) -> Result<Value> {
         },
         ValueRef::Real(f) => Value::from(f),
         ValueRef::Text(t) => {
-            let s = std::str::from_utf8(t).map_err(|e| Error::Validation(e.to_string()))?;
+            let s = std::str::from_utf8(t).map_err(|e| crate::invalid::invalid("internal", [e]))?;
             if kind == Kind::Json {
                 serde_json::from_str(s)?
             } else {
                 Value::String(s.to_owned())
             }
         }
-        ValueRef::Blob(_) => return Err(Error::Validation("unexpected BLOB value".into())),
+        ValueRef::Blob(_) => return Err(crate::invalid::invalid("internal", ["unexpected BLOB value"])),
     })
 }
 
@@ -264,7 +262,7 @@ impl Tx<'_> {
             obj.insert(field.to_owned(), new.clone());
         }
         serde_json::from_value::<R>(row)
-            .map_err(|e| Error::Validation(format!("{table}.{field}: {e}")))?;
+            .map_err(|e| crate::invalid::invalid("internal", [format!("{table}.{field}: {e}")]))?;
         self.update_field_json(table, id, field, new)
     }
 
@@ -328,12 +326,12 @@ impl Tx<'_> {
         let table = known_table(table)?;
         let obj = row
             .as_object()
-            .ok_or_else(|| Error::Validation(format!("{table} row must be a JSON object")))?;
+            .ok_or_else(|| crate::invalid::invalid("internal", [format!("{table} row must be a JSON object")]))?;
         let id: Id = obj
             .get("id")
             .and_then(Value::as_str)
             .and_then(|s| s.parse().ok())
-            .ok_or_else(|| Error::Validation(format!("{table} row needs an id")))?;
+            .ok_or_else(|| crate::invalid::invalid("internal", [format!("{table} row needs an id")]))?;
         let cols = columns(&self.tx, table)?;
         let mut names = Vec::with_capacity(obj.len());
         let mut values = Vec::with_capacity(obj.len());
@@ -367,7 +365,7 @@ impl Tx<'_> {
     ) -> Result<()> {
         let table = known_table(table)?;
         if field == "id" {
-            return Err(Error::Validation(format!("{table}.id cannot change")));
+            return Err(crate::invalid::invalid("internal", [format!("{table}.id cannot change")]));
         }
         let cols = columns(&self.tx, table)?;
         let col = column(&cols, table, field)?;

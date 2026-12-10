@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::model::task::move_task_in;
 use crate::queries::ACTIVE_SCOPE;
-use crate::{Error, Id, MoveTo, Phase, Result, Store, Task};
+use crate::{Id, MoveTo, Phase, Result, Store, Task};
 
 const HOUR_KEY: &str = "reminder_hour";
 const DEFAULT_KEY: &str = "default_reminder";
@@ -47,16 +47,14 @@ impl Store {
 
     pub fn set_reminder_hour(&mut self, hour: u8) -> Result<()> {
         if hour > 23 {
-            return Err(Error::Validation(format!("hour out of range: {hour}")));
+            return Err(crate::invalid::invalid("reminder.hour_range", [hour]));
         }
         self.set_recorded_setting("Cambiar hora de recordatorio", HOUR_KEY, json!(hour))
     }
 
     pub fn set_default_reminder(&mut self, setting: ReminderSetting) -> Result<()> {
         if setting == ReminderSetting::Default {
-            return Err(Error::Validation(
-                "the default reminder cannot be Default".into(),
-            ));
+            return Err(crate::invalid::invalid0("reminder.default_not_default"));
         }
         self.set_recorded_setting(
             "Cambiar recordatorio por defecto",
@@ -168,7 +166,7 @@ impl Store {
             let target = phases
                 .iter()
                 .find(|p| p.done)
-                .ok_or_else(|| Error::Validation("scope has no done phase".into()))?;
+                .ok_or_else(|| crate::invalid::invalid0("scope.no_done_phase"))?;
             let to = MoveTo {
                 phase_id: target.id,
                 before: None,

@@ -5,7 +5,7 @@ pub enum Error {
     #[error("{kind} not found: {id}")]
     NotFound { kind: &'static str, id: String },
     #[error("validation error: {0}")]
-    Validation(String),
+    Validation(crate::invalid::Invalid),
     #[error("invalid key: {0}")]
     InvalidKey(String),
     #[error("duplicate key: {0}")]

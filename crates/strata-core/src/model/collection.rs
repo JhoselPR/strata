@@ -92,9 +92,7 @@ impl Store {
     /// end of `move_projects_to`, which is then required.
     pub fn delete_collection(&mut self, id: Id, move_projects_to: Option<Id>) -> Result<()> {
         if move_projects_to == Some(id) {
-            return Err(Error::Validation(
-                "cannot move projects to the collection being deleted".into(),
-            ));
+            return Err(crate::invalid::invalid0("collection.delete_into_itself"));
         }
         self.write("Eliminar colección", |tx| {
             tx.get::<Collection>(id)?;

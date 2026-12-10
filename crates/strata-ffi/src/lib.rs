@@ -45,7 +45,7 @@ impl From<Error> for StrataError {
     fn from(e: Error) -> Self {
         match e {
             Error::NotFound { kind, id } => StrataError::NotFound { kind: kind.to_string(), id },
-            Error::Validation(message) => StrataError::Validation { message },
+            Error::Validation(i) => StrataError::Validation { message: i.english() },
             Error::InvalidKey(message) => StrataError::InvalidKey { message },
             Error::DuplicateKey(message) => StrataError::DuplicateKey { message },
             Error::RuleViolation(v) => StrataError::RuleViolation {

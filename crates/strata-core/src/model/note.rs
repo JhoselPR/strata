@@ -117,7 +117,7 @@ impl Store {
     pub fn import_attachment(&mut self, bytes: &[u8], ext: &str) -> Result<String> {
         let ext = ext.trim().to_ascii_lowercase();
         if !EXTENSIONS.contains(&ext.as_str()) {
-            return Err(Error::Validation(format!("extension not allowed: {ext}")));
+            return Err(crate::invalid::invalid("attachment.extension", [ext]));
         }
         let id = Id::new();
         let rel = format!("attachments/{id}.{ext}");
@@ -136,7 +136,7 @@ impl Store {
     /// Absolute path of a relative attachment path; rejects anything that is not
     /// plainly `attachments/<name>` (absolute paths, `..`, other folders).
     pub fn attachment_path(&self, rel: &str) -> Result<PathBuf> {
-        let bad = || Error::Validation(format!("invalid attachment path: {rel}"));
+        let bad = || crate::invalid::invalid("attachment.path_invalid", [rel]);
         let comps: Vec<Component<'_>> = Path::new(rel).components().collect();
         let plain = comps.iter().all(|c| matches!(c, Component::Normal(_)));
         let inside = comps.len() >= 2 && comps[0].as_os_str() == "attachments";

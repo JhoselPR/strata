@@ -6,7 +6,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
-use crate::{Error, Id, Result, Store};
+use crate::{Id, Result, Store};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchKind {
@@ -32,7 +32,7 @@ impl SearchKind {
             "project" => SearchKind::Project,
             "collection" => SearchKind::Collection,
             "note" => SearchKind::Note,
-            other => return Err(Error::Validation(format!("unknown search kind: {other}"))),
+            other => return Err(crate::invalid::invalid("search.kind_unknown", [other])),
         })
     }
 }
@@ -181,7 +181,7 @@ impl Store {
                 kind: SearchKind::parse(&kind)?,
                 id: id
                     .parse()
-                    .map_err(|_| Error::Validation(format!("bad id in index: {id}")))?,
+                    .map_err(|_| crate::invalid::invalid("internal", [format!("bad id in index: {id}")]))?,
                 title,
                 snippet,
                 archived,

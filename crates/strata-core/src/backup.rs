@@ -109,7 +109,7 @@ impl Store {
         let db = partial.join("strata.db");
         let db = db
             .to_str()
-            .ok_or_else(|| Error::Validation("backup path is not valid UTF-8".into()))?;
+            .ok_or_else(|| crate::invalid::invalid("internal", ["backup path is not valid UTF-8"]))?;
         self.conn.execute("VACUUM INTO ?1", [db])?;
         let attachments = self.data_dir().join("attachments");
         if attachments.is_dir() {
@@ -158,7 +158,7 @@ impl Store {
             let target = data_dir.join("strata.db");
             let target = target
                 .to_str()
-                .ok_or_else(|| Error::Validation("data path is not valid UTF-8".into()))?;
+                .ok_or_else(|| crate::invalid::invalid("internal", ["data path is not valid UTF-8"]))?;
             // VACUUM INTO from the validated connection includes any WAL content.
             source.execute("VACUUM INTO ?1", [target])?;
             let att = backup_dir.join("attachments");
@@ -193,15 +193,12 @@ impl Store {
 fn validate_backup(backup_dir: &Path) -> Result<Connection> {
     let db = backup_dir.join("strata.db");
     if !db.is_file() {
-        return Err(Error::Validation(format!(
-            "no strata.db in backup: {}",
-            backup_dir.display()
-        )));
+        return Err(crate::invalid::invalid("backup.missing_db", [backup_dir.display()]));
     }
     let conn = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let check: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     if check != "ok" {
-        return Err(Error::Validation(format!("backup is corrupt: {check}")));
+        return Err(crate::invalid::invalid("backup.corrupt", [check]));
     }
     let version: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version as usize > MIGRATIONS.len() {
