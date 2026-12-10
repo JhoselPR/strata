@@ -1,0 +1,20 @@
+[package]
+name = "strata-mcp"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "strata_mcp"
+
+[[bin]]
+name = "strata-mcp"
+path = "src/main.rs"
+
+[dependencies]
+strata-core = { path = "../strata-core" }
+chrono = { version = "0.4.45", default-features = false, features = ["serde", "clock", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

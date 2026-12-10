@@ -1,0 +1,23 @@
+[package]
+name = "strata-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["serde", "clock", "std"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+thiserror = "2.0.21"
+unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[features]
+# Opens the raw write API (`Store::write`, `Tx`, `Row`) and test seams to this
+# crate's own integration tests. Not for the app or the MCP server.
+test-support = []
+
+[dev-dependencies]
+strata-core = { path = ".", features = ["test-support"] }
+tempfile = "3.27.0"
