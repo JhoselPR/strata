@@ -54,6 +54,12 @@ public final class SpacesModel {
         project(for: space)?.name ?? "General"
     }
 
+    /// Name of the collection a project space belongs to; nil for General.
+    public func collectionName(of space: Space) -> String? {
+        guard let collectionId = project(for: space)?.collectionId else { return nil }
+        return app.collections.first { $0.id == collectionId }?.name
+    }
+
     private func move(by offset: Int) {
         let spaces = ordered
         guard let i = spaces.firstIndex(of: current) else { return }

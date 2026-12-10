@@ -17,11 +17,19 @@ struct Sidebar<Views: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(spaces.name(of: spaces.current))
-                    .font(.headline)
-                    .padding(.horizontal, 14)
-                    .padding(.top, SidebarMetrics.topInset)
-                    .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: 1) {
+                    // Same order as the work area's breadcrumb: collection, then project.
+                    if let collection = spaces.collectionName(of: spaces.current) {
+                        Text(collection)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(spaces.name(of: spaces.current))
+                        .font(.headline)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, SidebarMetrics.topInset)
+                .padding(.bottom, 10)
 
                 views
                     .padding(.horizontal, 6)

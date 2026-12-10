@@ -25,6 +25,8 @@ public final class AppModel {
     public private(set) var undoLabel: String?
     public private(set) var redoLabel: String?
     public var alert: AppAlert?
+    /// The view last open in each space; spaces never visited are absent.
+    public private(set) var lastView: [Space: SpaceView] = [:]
     /// Number of reloads done so far (for tests).
     public private(set) var reloadCount = 0
 
@@ -40,6 +42,16 @@ public final class AppModel {
     @ObservationIgnored var reloadHook: (() throws -> Void)?
     /// Message of the failure already shown, so a persistent cause alerts only once.
     @ObservationIgnored private var reportedFailure: String?
+
+    /// The remembered view of a space, or its default the first time.
+    public func currentView(for space: Space) -> SpaceView {
+        lastView[space] ?? SpaceView.defaults(for: space)
+    }
+
+    /// Remembers the view of a space. Ignores views that do not belong to it.
+    public func setView(_ view: SpaceView, for space: Space) {
+        if view.belongs(to: space) { lastView[space] = view }
+    }
 
     /// Registers a callback run after every successful reload, once the lists are updated.
     public func addReloadObserver(_ observer: @escaping () -> Void) {

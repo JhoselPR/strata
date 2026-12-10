@@ -8,8 +8,6 @@ struct MainWindow: View {
     @Bindable var spaces: SpacesModel
     let collections: CollectionsModel
 
-    /// Selected view of the General space.
-    @State private var generalView: GeneralView = .backlog
     @State private var sheet: GeneralSheet?
 
     /// Fixed for now; replaced by the space's colour later.
@@ -26,16 +24,14 @@ struct MainWindow: View {
                 case .pinned:
                     sidebarView
                 case .collapsed:
-                    CollapsedBar(spaces: spaces, onExpand: { sidebar.toggle() })
+                    CollapsedBar(model: model, spaces: spaces, onExpand: { sidebar.toggle() })
                         .onHover { inside in if inside { sidebar.hoverEntered() } }
                 }
                 WorkArea {
-                    if spaces.current == .general {
-                        GeneralWorkArea(model: collections, view: generalView, sheet: $sheet)
+                    if let project = spaces.project(for: spaces.current) {
+                        ProjectSpace(model: model, project: project)
                     } else {
-                        // The project space's views arrive with the next task.
-                        Text(spaces.name(of: spaces.current))
-                            .foregroundStyle(.secondary)
+                        GeneralWorkArea(model: collections, view: model.currentView(for: .general), sheet: $sheet)
                     }
                 }
                 .padding(.trailing, inset)
@@ -67,19 +63,7 @@ struct MainWindow: View {
 
     private var sidebarView: some View {
         Sidebar(spaces: spaces) {
-            if spaces.current == .general {
-                GeneralViewsList(selection: $generalView)
-            } else {
-                // Placeholder until the project space's views arrive.
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(["Hoy", "Próximas", "Bandeja"], id: \.self) { name in
-                        Text(name)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
+            SpaceViewsList(model: model, spaces: spaces)
         } content: {
             if spaces.current == .general {
                 CollectionTree(model: collections, spaces: spaces, sheet: $sheet)

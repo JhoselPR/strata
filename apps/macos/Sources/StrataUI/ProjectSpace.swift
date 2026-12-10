@@ -1,0 +1,35 @@
+import SwiftUI
+import StrataKit
+
+/// A project's work area: header, tabs and the current view.
+struct ProjectSpace: View {
+    @Bindable var model: AppModel
+    let project: ProjectRecord
+
+    var body: some View {
+        let space = Space.project(id: project.id)
+        let current = model.currentView(for: space)
+        VStack(spacing: 0) {
+            ProjectHeader(model: model, project: project)
+            HStack(spacing: 4) {
+                ForEach(Array(SpaceView.shortcutViews(for: space).enumerated()), id: \.element) { index, view in
+                    Button { model.setView(view, for: space) } label: {
+                        Text(view.title)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(view == current ? Color.primary.opacity(0.10) : .clear, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(view.title) (⌘\(index + 1))")
+                    .accessibilityAddTraits(view == current ? .isSelected : [])
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+            Divider()
+            ComingSoonView(view: current)
+        }
+    }
+}

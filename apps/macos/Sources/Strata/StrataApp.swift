@@ -43,6 +43,7 @@ struct StrataApp: App {
                 UndoCommands(model: model)
                 SidebarCommands(sidebar: sidebar)
                 SpaceCommands(spaces: spaces)
+                ViewCommands(model: model, spaces: spaces)
             }
         }
     }
