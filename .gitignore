@@ -1,3 +1,7 @@
 target/
 .superpowers/
 .DS_Store
+apps/macos/Frameworks/
+apps/macos/Sources/StrataBindings/
+apps/macos/.build/
+build/
