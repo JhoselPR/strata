@@ -88,7 +88,7 @@ impl Store {
     pub fn create_project(&mut self, new: NewProject) -> Result<Project> {
         let name = non_empty("name", &new.name)?;
         let key = validate_key(&new.key)?;
-        self.write("Crear proyecto", |tx| {
+        self.write("project.create", |tx| {
             tx.get::<Collection>(new.collection_id)?;
             if !tx.query::<Project>("key = ?1", &[&key])?.is_empty() {
                 return Err(Error::DuplicateKey(key));
@@ -128,7 +128,7 @@ impl Store {
             .as_deref()
             .map(|n| non_empty("name", n))
             .transpose()?;
-        self.write("Editar proyecto", |tx| {
+        self.write("project.edit", |tx| {
             ensure_writable(tx, Scope::Project(id))?;
             let fields = [
                 ("name", name.map(Value::from)),
@@ -156,7 +156,7 @@ impl Store {
     }
 
     pub fn set_project_pinned(&mut self, id: Id, pinned: bool) -> Result<Project> {
-        self.write("Fijar proyecto", |tx| {
+        self.write("project.pin", |tx| {
             ensure_writable(tx, Scope::Project(id))?;
             tx.update::<Project>(id, "pinned", json!(pinned))?;
             tx.get(id)
@@ -165,7 +165,7 @@ impl Store {
 
     /// Moves a project to the end of another collection.
     pub fn move_project_to_collection(&mut self, id: Id, collection_id: Id) -> Result<Project> {
-        self.write("Mover proyecto", |tx| {
+        self.write("project.move", |tx| {
             ensure_writable(tx, Scope::Project(id))?;
             tx.get::<Collection>(collection_id)?;
             let sorts: Vec<f64> = tx
@@ -184,7 +184,7 @@ impl Store {
 
     /// Archives a project: hidden from `list_projects(false)` and read-only until restored.
     pub fn archive_project(&mut self, id: Id) -> Result<Project> {
-        self.write("Archivar proyecto", |tx| {
+        self.write("project.archive", |tx| {
             ensure_writable(tx, Scope::Project(id))?;
             tx.update::<Project>(id, "archived_at", json!(ts::format(&ts::now())))?;
             tx.get(id)
@@ -192,7 +192,7 @@ impl Store {
     }
 
     pub fn restore_project(&mut self, id: Id) -> Result<Project> {
-        self.write("Restaurar proyecto", |tx| {
+        self.write("project.restore", |tx| {
             tx.get::<Project>(id)?;
             tx.update::<Project>(id, "archived_at", json!(null))?;
             tx.get(id)

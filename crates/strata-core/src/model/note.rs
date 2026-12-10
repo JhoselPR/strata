@@ -53,7 +53,7 @@ impl Store {
 
     pub fn create_note(&mut self, scope: Scope, title: &str) -> Result<Note> {
         let title = non_empty("title", title)?;
-        self.write("Crear nota", |tx| {
+        self.write("note.create", |tx| {
             ensure_writable(tx, scope)?;
             let sorts: Vec<f64> = tx
                 .query::<Note>("scope = ?1 ORDER BY sort, id", &[&scope.to_string()])?
@@ -82,7 +82,7 @@ impl Store {
             .as_deref()
             .map(|t| non_empty("title", t))
             .transpose()?;
-        self.write("Editar nota", |tx| {
+        self.write("note.edit", |tx| {
             let note = note_in(tx, id)?;
             let mut changed = false;
             if let Some(title) = title.filter(|t| *t != note.title) {
@@ -102,7 +102,7 @@ impl Store {
 
     /// Permanent delete; the event keeps the whole row, so it can be undone.
     pub fn delete_note(&mut self, id: Id) -> Result<()> {
-        self.write("Borrar nota", |tx| {
+        self.write("note.delete", |tx| {
             note_in(tx, id)?;
             tx.delete::<Note>(id)
         })

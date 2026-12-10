@@ -392,7 +392,7 @@ mod tests {
                 );
                 assert_eq!(
                     store.undo().unwrap().as_deref(),
-                    Some("Editar tarea"),
+                    Some("task.edit"),
                     "v{k}"
                 );
                 assert!(hits(&store, "pagos").is_empty(), "v{k}");

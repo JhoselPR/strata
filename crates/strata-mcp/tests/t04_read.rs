@@ -325,7 +325,7 @@ fn reads_write_nothing() {
     assert_eq!(before, snapshot());
     let mut st = Store::open(t.dir.path(), Origin::User).unwrap();
     // The newest undo target is still the user's own last action.
-    assert_eq!(st.undo().unwrap().as_deref(), Some("Crear nota"));
+    assert_eq!(st.undo().unwrap().as_deref(), Some("note.create"));
 }
 
 #[test]

@@ -66,6 +66,74 @@ fn is_bookkeeping(table: &str, field: &str) -> bool {
     (table == "projects" && field == "next_number") || field == "updated_at"
 }
 
+/// Undo labels are stable codes, each app shows them in its language. Undo and
+/// redo groups store `undo:<code>` / `redo:<code>`. Groups written before codes
+/// existed keep their Spanish text, which is returned as is.
+const UNDO_TABLE: &[(&str, &str)] = &[
+    ("data.import", "Import"),
+    ("reminder.set_hour", "Change reminder time"),
+    ("reminder.snooze", "Snooze reminder"),
+    ("task.complete", "Complete task"),
+    ("backup.set_dir", "Change backup folder"),
+    ("person.create", "Create person"),
+    ("person.edit", "Edit person"),
+    ("person.delete", "Delete person"),
+    ("phase.create", "Create phase"),
+    ("phase.edit", "Edit phase"),
+    ("phase.reorder", "Reorder phase"),
+    ("phase.delete", "Delete phase"),
+    ("phase.rules", "Phase rules"),
+    ("task.archive", "Archive task"),
+    ("task.restore", "Restore task"),
+    ("task.delete", "Delete task"),
+    ("task.create", "Create task"),
+    ("task.edit", "Edit task"),
+    ("task.move_scope", "Move task to another scope"),
+    ("task.move", "Move task"),
+    ("theme.set", "Change theme"),
+    ("project.create", "Create project"),
+    ("project.edit", "Edit project"),
+    ("project.pin", "Pin project"),
+    ("project.move", "Move project"),
+    ("project.archive", "Archive project"),
+    ("project.restore", "Restore project"),
+    ("dependency.add", "Add dependency"),
+    ("dependency.resolve", "Resolve dependency"),
+    ("dependency.remove", "Remove dependency"),
+    ("note.create", "Create note"),
+    ("note.edit", "Edit note"),
+    ("note.delete", "Delete note"),
+    ("checklist.add", "Add checklist item"),
+    ("checklist.toggle", "Check checklist item"),
+    ("checklist.edit", "Edit checklist item"),
+    ("checklist.remove", "Remove checklist item"),
+    ("checklist.reorder", "Reorder checklist"),
+    ("label.create", "Create label"),
+    ("label.edit", "Edit label"),
+    ("label.delete", "Delete label"),
+    ("task.quick_add", "Quick add task"),
+    ("collection.create", "Create collection"),
+    ("collection.edit", "Edit collection"),
+    ("collection.delete", "Delete collection"),
+    ("collection.reorder", "Reorder collection"),
+];
+
+/// Every undo-label code, for tests and the apps' string catalogs.
+pub const UNDO_CODES: &[&str] = &{
+    let mut out = [""; UNDO_TABLE.len()];
+    let mut i = 0;
+    while i < UNDO_TABLE.len() {
+        out[i] = UNDO_TABLE[i].0;
+        i += 1;
+    }
+    out
+};
+
+/// English text of an undo-label code; `None` for anything else.
+pub fn undo_english(code: &str) -> Option<String> {
+    UNDO_TABLE.iter().find(|(c, _)| *c == code).map(|(_, e)| (*e).to_owned())
+}
+
 impl Store {
     /// Label of the action `undo` would revert, without applying anything. It is
     /// the newest action even if that one conflicts (it is the one blocking). `None`
@@ -101,11 +169,11 @@ impl Store {
         if self.origin != Origin::User {
             return Ok(None);
         }
-        self.write_as(GroupKind::Undo, "Deshacer", |tx| {
+        self.write_as(GroupKind::Undo, "undo", |tx| {
             let Some((group, label)) = target(tx.conn(), Direction::Undo)? else {
                 return Ok(None);
             };
-            tx.set_undo_of(group, &format!("Deshacer: {label}"))?;
+            tx.set_undo_of(group, &format!("undo:{label}"))?;
             replay(tx, group, Direction::Undo)?;
             tx.conn().execute(
                 "UPDATE undo_groups SET undone = 1, redoable = 1 WHERE group_id = ?1",
@@ -124,11 +192,11 @@ impl Store {
         if self.origin != Origin::User {
             return Ok(None);
         }
-        self.write_as(GroupKind::Redo, "Rehacer", |tx| {
+        self.write_as(GroupKind::Redo, "redo", |tx| {
             let Some((group, label)) = target(tx.conn(), Direction::Redo)? else {
                 return Ok(None);
             };
-            tx.set_undo_of(group, &format!("Rehacer: {label}"))?;
+            tx.set_undo_of(group, &format!("redo:{label}"))?;
             replay(tx, group, Direction::Redo)?;
             tx.conn().execute(
                 "UPDATE undo_groups SET undone = 0, redoable = 0 WHERE group_id = ?1",

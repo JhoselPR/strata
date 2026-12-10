@@ -44,7 +44,7 @@ impl Store {
     pub fn create_label(&mut self, scope: Scope, name: &str, color: &str) -> Result<Label> {
         let name = non_empty("name", name)?;
         validate_color(color)?;
-        self.write("Crear etiqueta", |tx| {
+        self.write("label.create", |tx| {
             ensure_scope(tx, scope)?;
             ensure_writable(tx, scope)?;
             ensure_unique(tx, scope, &name, None)?;
@@ -69,7 +69,7 @@ impl Store {
         if let Some(color) = &color {
             validate_color(color)?;
         }
-        self.write("Editar etiqueta", |tx| {
+        self.write("label.edit", |tx| {
             let label = tx.get::<Label>(id)?;
             ensure_writable(tx, label.scope)?;
             if let Some(name) = name {
@@ -86,7 +86,7 @@ impl Store {
     /// Deletes a label and removes it from every task that has it (archived
     /// ones included), in one write: one undo step brings both back.
     pub fn delete_label(&mut self, id: Id) -> Result<()> {
-        self.write("Eliminar etiqueta", |tx| {
+        self.write("label.delete", |tx| {
             let label = tx.get::<Label>(id)?;
             ensure_writable(tx, label.scope)?;
             let tagged = tx.query::<Task>(

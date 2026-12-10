@@ -226,7 +226,7 @@ impl Store {
             self.drop_missing_image(&mut p.theme);
         }
         self.drop_missing_image(&mut doc.general.theme);
-        let result = self.write("Importar", |tx| apply(tx, doc));
+        let result = self.write("data.import", |tx| apply(tx, doc));
         if result.is_err() {
             for path in copied {
                 let _ = fs::remove_file(path);

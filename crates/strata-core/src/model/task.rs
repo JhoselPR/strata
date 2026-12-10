@@ -310,7 +310,7 @@ impl Store {
     /// Archives a task. Non-archived tasks that depend on it block this unless
     /// `force`; with `force` their dependencies stay as they are.
     pub fn archive_task(&mut self, id: Id, force: bool) -> Result<Task> {
-        self.write("Archivar tarea", |tx| {
+        self.write("task.archive", |tx| {
             let task = writable_task(tx, id)?;
             if task.archived_at.is_some() {
                 return Ok(task);
@@ -337,7 +337,7 @@ impl Store {
     }
 
     pub fn restore_task(&mut self, id: Id) -> Result<Task> {
-        self.write("Restaurar tarea", |tx| {
+        self.write("task.restore", |tx| {
             let task = writable_task(tx, id)?;
             tx.update::<Task>(id, "archived_at", json!(null))?;
             touch(tx, &task)
@@ -348,7 +348,7 @@ impl Store {
     /// dependencies. Other tasks' dependencies on it become External
     /// (`"{display id} {title}"`). Its number is never reused.
     pub fn delete_task_permanently(&mut self, id: Id) -> Result<()> {
-        self.write("Eliminar tarea", |tx| {
+        self.write("task.delete", |tx| {
             let task = writable_task(tx, id)?;
             if task.archived_at.is_none() {
                 return Err(Error::NotArchived);
@@ -373,7 +373,7 @@ impl Store {
     pub fn create_task(&mut self, new: NewTask) -> Result<Task> {
         let title = non_empty("title", &new.title)?;
         validate_dates(new.start_date, new.due_date)?;
-        self.write("Crear tarea", |tx| create_task_in(tx, new, title))
+        self.write("task.create", |tx| create_task_in(tx, new, title))
     }
 
     pub fn update_task(&mut self, id: Id, patch: TaskPatch) -> Result<Task> {
@@ -384,7 +384,7 @@ impl Store {
             .transpose()?;
         validate_date_range("start_date", patch.start_date.flatten())?;
         validate_date_range("due_date", patch.due_date.flatten())?;
-        self.write("Editar tarea", |tx| {
+        self.write("task.edit", |tx| {
             let before = writable_task(tx, id)?;
             validate_order(
                 patch.start_date.unwrap_or(before.start_date),
@@ -473,7 +473,7 @@ impl Store {
         target: Scope,
         phase_id: Option<Id>,
     ) -> Result<Task> {
-        self.write("Mover tarea a otro ámbito", |tx| {
+        self.write("task.move_scope", |tx| {
             let before = writable_task(tx, id)?;
             ensure_writable(tx, target)?;
             if before.scope == target {
@@ -556,7 +556,7 @@ impl Store {
     /// are checked: violations fail with `RuleViolation` unless `force`, which moves
     /// anyway and records a `rule_override` event.
     pub fn move_task(&mut self, id: Id, to: MoveTo, force: bool) -> Result<Task> {
-        self.write("Mover tarea", |tx| move_task_in(tx, id, to, force))
+        self.write("task.move", |tx| move_task_in(tx, id, to, force))
     }
 }
 

@@ -79,7 +79,7 @@ impl Store {
     }
 
     pub fn set_backup_dir(&mut self, dir: Option<String>) -> Result<()> {
-        self.set_recorded_setting("Cambiar carpeta de backups", BACKUP_DIR_KEY, json!(dir))
+        self.set_recorded_setting("backup.set_dir", BACKUP_DIR_KEY, json!(dir))
     }
 
     /// Creates `dest/strata-YYYY-MM-DD/` unless it already exists, then prunes.

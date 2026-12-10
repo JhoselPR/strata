@@ -133,7 +133,7 @@ impl Store {
     /// is a setting plus a `settings` history event that undo/redo replay.
     pub fn set_theme(&mut self, scope: Scope, theme: Theme) -> Result<()> {
         self.validate_theme(&theme)?;
-        self.write("Cambiar tema", |tx| {
+        self.write("theme.set", |tx| {
             ensure_writable(tx, scope)?;
             match scope {
                 Scope::Project(id) => tx.update::<Project>(id, "theme", json!(theme)),

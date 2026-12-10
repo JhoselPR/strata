@@ -44,7 +44,7 @@ impl Store {
     pub fn create_collection(&mut self, new: NewCollection) -> Result<Collection> {
         let name = non_empty("name", &new.name)?;
         validate_color(&new.color)?;
-        self.write("Crear colección", |tx| {
+        self.write("collection.create", |tx| {
             let sorts: Vec<f64> = tx
                 .query::<Collection>(&format!("1 {ORDER}"), &[])?
                 .iter()
@@ -72,7 +72,7 @@ impl Store {
         if let Some(color) = &patch.color {
             validate_color(color)?;
         }
-        self.write("Editar colección", |tx| {
+        self.write("collection.edit", |tx| {
             tx.get::<Collection>(id)?;
             let fields = [
                 ("name", name),
@@ -94,7 +94,7 @@ impl Store {
         if move_projects_to == Some(id) {
             return Err(crate::invalid::invalid0("collection.delete_into_itself"));
         }
-        self.write("Eliminar colección", |tx| {
+        self.write("collection.delete", |tx| {
             tx.get::<Collection>(id)?;
             let target = move_projects_to
                 .map(|t| tx.get::<Collection>(t))
@@ -126,7 +126,7 @@ impl Store {
 
     /// Moves a collection to position `index` of the list (past the end = last).
     pub fn reorder_collection(&mut self, id: Id, index: usize) -> Result<()> {
-        self.write("Reordenar colección", |tx| {
+        self.write("collection.reorder", |tx| {
             tx.get::<Collection>(id)?;
             let sorts: Vec<f64> = tx
                 .query::<Collection>(&format!("id != ?1 {ORDER}"), &[&id])?

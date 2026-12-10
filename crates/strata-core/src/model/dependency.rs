@@ -100,7 +100,7 @@ impl Store {
             },
             other => other,
         };
-        self.write("Añadir dependencia", |tx| {
+        self.write("dependency.add", |tx| {
             let task = writable_task(tx, task_id)?;
             let mut dep = Dependency {
                 id: Id::new(),
@@ -149,7 +149,7 @@ impl Store {
     /// Marks a person or external dependency as resolved or not. Task dependencies
     /// resolve by their target's phase, so they are refused with `Validation`.
     pub fn set_dependency_resolved(&mut self, id: Id, resolved: bool) -> Result<Dependency> {
-        self.write("Resolver dependencia", |tx| {
+        self.write("dependency.resolve", |tx| {
             let dep = tx.get::<Dependency>(id)?;
             writable_task(tx, dep.task_id)?;
             if dep.kind == DependencyKind::Task {
@@ -161,7 +161,7 @@ impl Store {
     }
 
     pub fn remove_dependency(&mut self, id: Id) -> Result<()> {
-        self.write("Quitar dependencia", |tx| {
+        self.write("dependency.remove", |tx| {
             writable_task(tx, tx.get::<Dependency>(id)?.task_id)?;
             tx.delete::<Dependency>(id)
         })

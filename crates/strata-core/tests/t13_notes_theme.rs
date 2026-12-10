@@ -85,7 +85,7 @@ fn note_crud_records_history() {
     assert!(whole.iter().any(|e| e.new.is_none()));
     assert!(h.iter().any(|e| e.field == "body_md"));
     assert_eq!(s.list_notes(Scope::General).unwrap().len(), 1);
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Borrar nota"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("note.delete"));
     let back = s.list_notes(Scope::General).unwrap();
     assert_eq!(back.len(), 2);
     assert_eq!(back[0].body_md, "hola");

@@ -223,14 +223,14 @@ fn quick_add_creates_task_and_labels_as_one_undo_step() {
     assert_eq!(s.task(task.id).unwrap(), task);
 
     // One ⌘Z removes the task and the label it created.
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Añadir tarea rápida"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("task.quick_add"));
     assert!(matches!(s.task(task.id), Err(Error::NotFound { .. })));
     assert_eq!(
         s.list_labels(Scope::General).unwrap(),
         vec![existing.clone()]
     );
     // The next undo is the label created by hand.
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Crear etiqueta"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("label.create"));
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn preview_writes_nothing() {
     assert_eq!(r.task.label_ids.len(), 1);
     assert_eq!(s.list_labels(Scope::General).unwrap().len(), 1);
     // The only undoable step is still the label created above.
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Crear etiqueta"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("label.create"));
     assert!(s.undo().unwrap().is_none());
 }
 

@@ -24,6 +24,7 @@ pub use backup::prune_backups;
 pub use db::{Origin, Store};
 pub use error::{Error, Result};
 pub use invalid::{Invalid, INVALID_CODES};
+pub use undo::{undo_english, UNDO_CODES};
 pub use export::{ExportScope, ImportReport};
 pub use history::Event;
 pub use id::Id;

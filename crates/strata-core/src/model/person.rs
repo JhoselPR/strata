@@ -36,7 +36,7 @@ impl Store {
     pub fn create_person(&mut self, name: &str, color: &str) -> Result<Person> {
         let name = non_empty("name", name)?;
         validate_color(color)?;
-        self.write("Crear persona", |tx| {
+        self.write("person.create", |tx| {
             ensure_unique(tx, &name, None)?;
             let person = Person {
                 id: Id::new(),
@@ -58,7 +58,7 @@ impl Store {
         if let Some(color) = &color {
             validate_color(color)?;
         }
-        self.write("Editar persona", |tx| {
+        self.write("person.edit", |tx| {
             tx.get::<Person>(id)?;
             if let Some(name) = name {
                 ensure_unique(tx, &name, Some(id))?;
@@ -74,7 +74,7 @@ impl Store {
     /// Deletes a person: their tasks become unassigned and their dependencies
     /// become external ones reading `"{name}: {note}"`.
     pub fn delete_person(&mut self, id: Id) -> Result<()> {
-        self.write("Eliminar persona", |tx| {
+        self.write("person.delete", |tx| {
             let person = tx.get::<Person>(id)?;
             for task in tx.query::<Task>("assignee_id = ?1", &[&id])? {
                 tx.update::<Task>(task.id, "assignee_id", json!(null))?;

@@ -146,14 +146,14 @@ fn concurrent_writers_do_not_fail() {
     assert_eq!(
         count(
             &dir,
-            "SELECT COUNT(*) FROM undo_groups WHERE label = 'Crear tarea'"
+            "SELECT COUNT(*) FROM undo_groups WHERE label = 'task.create'"
         ),
         400
     );
     assert_eq!(
         count(
             &dir,
-            "SELECT COUNT(*) FROM undo_groups WHERE origin = 'user' AND label = 'Crear tarea'"
+            "SELECT COUNT(*) FROM undo_groups WHERE origin = 'user' AND label = 'task.create'"
         ),
         200
     );

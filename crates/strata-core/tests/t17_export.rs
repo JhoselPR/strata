@@ -290,7 +290,7 @@ fn roundtrip_all_into_empty_store() {
     );
 
     // One write: a single undo removes everything the import added.
-    assert_eq!(dst.undo().unwrap().as_deref(), Some("Importar"));
+    assert_eq!(dst.undo().unwrap().as_deref(), Some("data.import"));
     assert!(dst.list_projects(true).unwrap().is_empty());
     assert!(all_tasks(&dst).is_empty());
     assert!(dst.list_collections().unwrap().is_empty());
@@ -491,7 +491,7 @@ fn import_rejects_newer_version_and_writes_nothing() {
     assert_eq!(snapshot(&dst), before);
 
     // The last undoable action is still the user's own.
-    assert_eq!(dst.undo().unwrap().as_deref(), Some("Crear colección"));
+    assert_eq!(dst.undo().unwrap().as_deref(), Some("collection.create"));
 }
 
 #[test]
@@ -541,7 +541,7 @@ fn malformed_json_writes_nothing() {
         );
         assert_eq!(snapshot(&dst), before);
     }
-    assert_eq!(dst.undo().unwrap().as_deref(), Some("Crear colección"));
+    assert_eq!(dst.undo().unwrap().as_deref(), Some("collection.create"));
 }
 
 #[test]
@@ -793,5 +793,5 @@ fn zip_with_path_traversal_is_rejected_and_writes_nothing() {
     zip_with(&z, &[("attachments/x.png", b"X")]);
     assert!(matches!(dst.import(&z), Err(Error::Validation(_))));
     assert_eq!(files_in(&b.path().join("attachments")), attachments_before);
-    assert_eq!(dst.undo().unwrap().as_deref(), Some("Crear colección"));
+    assert_eq!(dst.undo().unwrap().as_deref(), Some("collection.create"));
 }

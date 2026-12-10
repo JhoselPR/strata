@@ -117,9 +117,9 @@ fn undo_labels_exposed() {
     let (_d, s) = store();
     assert_eq!(s.undo_label().unwrap(), None);
     s.create_collection("A".into(), "folder".into(), "#336699".into()).unwrap();
-    assert_eq!(s.undo_label().unwrap().as_deref(), Some("Crear colección"));
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Crear colección"));
-    assert_eq!(s.redo_label().unwrap().as_deref(), Some("Crear colección"));
+    assert_eq!(s.undo_label().unwrap().as_deref(), Some("collection.create"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("collection.create"));
+    assert_eq!(s.redo_label().unwrap().as_deref(), Some("collection.create"));
     assert!(s.list_collections().unwrap().is_empty());
     let a = StrataStore::open_as_agent(s.data_dir()).unwrap();
     a.create_collection("B".into(), "folder".into(), "#336699".into()).unwrap();

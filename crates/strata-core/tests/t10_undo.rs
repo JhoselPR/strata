@@ -73,7 +73,7 @@ fn undo_title_change() {
     let t = task(&mut store, Scope::General, "Antes");
     retitle(&mut store, t.id, "Después");
 
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("task.edit"));
     let back = store.task(t.id).unwrap();
     assert_eq!(content(back), content(t.clone()), "title restored");
 
@@ -94,7 +94,7 @@ fn undo_create_removes_task() {
     let t = task(&mut store, scope, "Nueva");
     assert_eq!(store.project(pid).unwrap().next_number, 2);
 
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Crear tarea"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("task.create"));
     assert!(!exists(&store, t.id));
     // Task numbers are never rewound: CX-1 is not handed out again.
     assert_eq!(store.project(pid).unwrap().next_number, 2);
@@ -121,7 +121,7 @@ fn undo_permanent_delete_restores_task_and_checklist() {
     store.delete_task_permanently(t.id).unwrap();
     assert!(!exists(&store, t.id));
 
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar tarea"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("task.delete"));
     assert_eq!(store.task(t.id).unwrap(), archived);
     assert_eq!(store.checklist(t.id).unwrap(), vec![a, b]);
     assert_eq!(store.dependencies(t.id).unwrap().len(), 1);
@@ -131,7 +131,7 @@ fn undo_permanent_delete_restores_task_and_checklist() {
     assert_eq!(incoming[0].dep.target_task_id, Some(t.id));
 
     // One more undo un-archives it.
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Archivar tarea"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("task.archive"));
     assert!(store.task(t.id).unwrap().archived_at.is_none());
 }
 
@@ -148,9 +148,9 @@ fn redo_reapplies_and_new_action_clears_redo() {
     store.undo().unwrap();
     assert_eq!(content(store.task(t.id).unwrap()), content(t.clone()));
 
-    assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(store.redo().unwrap().as_deref(), Some("task.edit"));
     assert_eq!(content(store.task(t.id).unwrap()), content(b.clone()));
-    assert_eq!(store.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(store.redo().unwrap().as_deref(), Some("task.edit"));
     assert_eq!(content(store.task(t.id).unwrap()), content(c.clone()));
     assert_eq!(store.redo().unwrap(), None);
 
@@ -166,7 +166,7 @@ fn redo_reapplies_and_new_action_clears_redo() {
     // ...and undo goes to the fresh action, then past the undone ones.
     store.undo().unwrap();
     assert_eq!(store.task(t.id).unwrap().title, "A");
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Crear tarea"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("task.create"));
     assert!(!exists(&store, t.id));
     assert_eq!(store.undo().unwrap(), None);
 }
@@ -258,7 +258,7 @@ fn undo_skips_mcp_group() {
         )
         .unwrap();
 
-    assert_eq!(user.undo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.undo().unwrap().as_deref(), Some("task.edit"));
     assert_eq!(content(user.task(mine.id).unwrap()), content(mine.clone()));
     assert_eq!(user.task(theirs.id).unwrap(), by_claude, "MCP change kept");
 }
@@ -282,7 +282,7 @@ fn undo_move_task_to_scope_keeps_counters() {
 
     assert_eq!(
         store.undo().unwrap().as_deref(),
-        Some("Mover tarea a otro ámbito")
+        Some("task.move_scope")
     );
     assert_eq!(content(store.task(t.id).unwrap()), content(t.clone()));
     assert_eq!(store.display_id(&t).unwrap(), "AA-1");
@@ -296,7 +296,7 @@ fn undo_move_task_to_scope_keeps_counters() {
     // Redo moves it again with the number it got the first time.
     assert_eq!(
         store.redo().unwrap(),
-        Some("Mover tarea a otro ámbito".into())
+        Some("task.move_scope".into())
     );
     assert_eq!(content(store.task(t.id).unwrap()), content(moved.clone()));
     store.undo().unwrap();
@@ -318,7 +318,7 @@ fn undo_archive_project() {
         Err(Error::Archived)
     ));
 
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Archivar proyecto"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("project.archive"));
     assert!(store.project(pid).unwrap().archived_at.is_none());
     task(&mut store, scope, "otra vez editable");
 }
@@ -363,7 +363,7 @@ fn undo_delete_phase_moves_tasks_back() {
     store.delete_phase(doomed, first).unwrap();
     assert_eq!(store.task(x.id).unwrap().phase_id, first);
 
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar fase"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("phase.delete"));
     assert_eq!(store.phases(scope).unwrap(), phases);
     assert_eq!(store.task(x.id).unwrap(), x);
     assert_eq!(store.task(y.id).unwrap(), y);
@@ -453,7 +453,7 @@ fn undo_ignores_updated_at_bumped_by_other_origin() {
         )
         .unwrap();
 
-    assert_eq!(user.undo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.undo().unwrap().as_deref(), Some("task.edit"));
     let now = user.task(t.id).unwrap();
     assert_eq!(now.title, "A");
     assert_eq!(now.priority, Priority::High, "MCP change kept");
@@ -482,7 +482,7 @@ fn undo_move_to_scope_after_other_origin_took_old_number_in_target() {
 
     assert_eq!(
         user.undo().unwrap().as_deref(),
-        Some("Mover tarea a otro ámbito")
+        Some("task.move_scope")
     );
     let back = user.task(last.id).unwrap();
     assert_eq!(user.display_id(&back).unwrap(), "CX-5");
@@ -579,7 +579,7 @@ fn delete_label_strips_it_from_tasks_and_undo_restores_both() {
     assert_eq!(store.task(untouched.id).unwrap(), untouched);
 
     // One ⌘Z brings back the label and every task's label_ids.
-    assert_eq!(store.undo().unwrap().as_deref(), Some("Eliminar etiqueta"));
+    assert_eq!(store.undo().unwrap().as_deref(), Some("label.delete"));
     let mut labels = store.list_labels(scope).unwrap();
     labels.sort_by_key(|l| l.name.clone());
     assert_eq!(labels, vec![bug.clone(), ui.clone()]);
@@ -614,7 +614,7 @@ fn mcp_write_between_undo_and_redo_keeps_redo() {
     task(&mut mcp, Scope::General, "de Claude");
     retitle(&mut mcp, t.id, "A"); // a no-op for MCP too
 
-    assert_eq!(user.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.redo().unwrap().as_deref(), Some("task.edit"));
     assert_eq!(user.task(t.id).unwrap().title, b.title);
 }
 
@@ -628,7 +628,7 @@ fn noop_user_write_keeps_redo() {
     // Same value: records nothing, so it is not fresh work.
     retitle(&mut user, t.id, "A");
 
-    assert_eq!(user.redo().unwrap().as_deref(), Some("Editar tarea"));
+    assert_eq!(user.redo().unwrap().as_deref(), Some("task.edit"));
     assert_eq!(user.task(t.id).unwrap().title, "B");
 }
 
@@ -665,13 +665,13 @@ fn labels_follow_undo_and_redo() {
     make_collection(&mut store, "Trabajo");
     assert_eq!(
         store.undo_label().unwrap().as_deref(),
-        Some("Crear colección")
+        Some("collection.create")
     );
     assert_eq!(store.redo_label().unwrap(), None);
     store.undo().unwrap();
     assert_eq!(
         store.redo_label().unwrap().as_deref(),
-        Some("Crear colección")
+        Some("collection.create")
     );
     assert_eq!(store.undo_label().unwrap(), None);
 }
@@ -685,14 +685,14 @@ fn labels_skip_mcp_groups() {
     make_collection(&mut mcp, "B");
     assert_eq!(
         user.undo_label().unwrap().as_deref(),
-        Some("Crear colección")
+        Some("collection.create")
     );
     let (_, scope) = project(&mut user, "ZZ");
     let t = task(&mut user, scope, "t");
     retitle(&mut user, t.id, "u");
     let expected = user.undo_label().unwrap();
     assert!(expected.is_some());
-    assert_ne!(expected.as_deref(), Some("Crear colección"));
+    assert_ne!(expected.as_deref(), Some("collection.create"));
     // The MCP's newest action is not what the user would undo.
     make_collection(&mut mcp, "C");
     assert_eq!(user.undo_label().unwrap(), expected);
@@ -729,4 +729,49 @@ fn mcp_store_has_no_labels() {
     let mcp = open_mcp(&dir);
     assert_eq!(mcp.undo_label().unwrap(), None);
     assert_eq!(mcp.redo_label().unwrap(), None);
+}
+
+fn collection(store: &mut Store) {
+    store
+        .create_collection(NewCollection { name: "C".into(), symbol: "folder".into(), color: "#3B82F6".into() })
+        .unwrap();
+}
+
+#[test]
+fn labels_are_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    collection(&mut store);
+    assert_eq!(store.undo_label().unwrap().as_deref(), Some("collection.create"));
+}
+
+#[test]
+fn undo_of_label_is_prefixed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    collection(&mut store);
+    assert_eq!(store.undo().unwrap().as_deref(), Some("collection.create"));
+    assert_eq!(store.redo_label().unwrap().as_deref(), Some("collection.create"));
+    let conn = rusqlite::Connection::open(dir.path().join("strata.db")).unwrap();
+    let label: String = conn
+        .query_row("SELECT label FROM undo_groups WHERE undo_of IS NOT NULL", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(label, "undo:collection.create");
+}
+
+#[test]
+fn old_text_labels_pass_through() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    collection(&mut store);
+    let conn = rusqlite::Connection::open(dir.path().join("strata.db")).unwrap();
+    conn.execute("UPDATE undo_groups SET label = 'Crear tarea'", []).unwrap();
+    assert_eq!(store.undo_label().unwrap().as_deref(), Some("Crear tarea"));
+}
+
+#[test]
+fn every_undo_code_has_english() {
+    for c in strata_core::UNDO_CODES {
+        assert!(strata_core::undo_english(c).is_some(), "{c}");
+    }
 }

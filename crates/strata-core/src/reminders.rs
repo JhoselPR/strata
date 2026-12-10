@@ -49,7 +49,7 @@ impl Store {
         if hour > 23 {
             return Err(crate::invalid::invalid("reminder.hour_range", [hour]));
         }
-        self.set_recorded_setting("Cambiar hora de recordatorio", HOUR_KEY, json!(hour))
+        self.set_recorded_setting("reminder.set_hour", HOUR_KEY, json!(hour))
     }
 
     pub fn set_default_reminder(&mut self, setting: ReminderSetting) -> Result<()> {
@@ -83,7 +83,7 @@ impl Store {
 
     /// Postpones a task's reminder until `until` (local time).
     pub fn snooze_reminder(&mut self, task_id: Id, until: NaiveDateTime) -> Result<Task> {
-        self.write("Posponer recordatorio", |tx| {
+        self.write("reminder.snooze", |tx| {
             let before = crate::model::writable_task(tx, task_id)?;
             tx.update::<Task>(task_id, "snoozed_until", json!(until))?;
             let after = tx.get::<Task>(task_id)?;
@@ -156,7 +156,7 @@ impl Store {
         tests::before_write();
         // The check, the choice of phase and the move share one write, so another
         // process cannot complete or move the task in between.
-        self.write("Completar tarea", |tx| {
+        self.write("task.complete", |tx| {
             let task = tx.get::<Task>(id)?;
             let phases =
                 tx.query::<Phase>("scope = ?1 ORDER BY sort, id", &[&task.scope.to_string()])?;

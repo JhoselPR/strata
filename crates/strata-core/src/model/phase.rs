@@ -151,7 +151,7 @@ impl Store {
     pub fn create_phase(&mut self, scope: Scope, name: &str, color: &str) -> Result<Phase> {
         let name = non_empty("name", name)?;
         validate_color(color)?;
-        self.write("Crear fase", |tx| {
+        self.write("phase.create", |tx| {
             ensure_scope(tx, scope)?;
             ensure_writable(tx, scope)?;
             ensure_unique(tx, scope, &name, None)?;
@@ -184,7 +184,7 @@ impl Store {
         if let Some(color) = &patch.color {
             validate_color(color)?;
         }
-        self.write("Editar fase", |tx| {
+        self.write("phase.edit", |tx| {
             let phase = tx.get::<Phase>(id)?;
             ensure_writable(tx, phase.scope)?;
             if let Some(name) = &name {
@@ -207,7 +207,7 @@ impl Store {
 
     /// Moves a phase to position `index` among its scope's phases (past the end = last).
     pub fn reorder_phase(&mut self, id: Id, index: usize) -> Result<()> {
-        self.write("Reordenar fase", |tx| {
+        self.write("phase.reorder", |tx| {
             let phase = tx.get::<Phase>(id)?;
             ensure_writable(tx, phase.scope)?;
             let sorts: Vec<f64> = tx
@@ -225,7 +225,7 @@ impl Store {
     /// Deletes a phase; all its tasks (archived included) go to the end of
     /// `move_tasks_to`, keeping their relative order.
     pub fn delete_phase(&mut self, id: Id, move_tasks_to: Id) -> Result<()> {
-        self.write("Eliminar fase", |tx| {
+        self.write("phase.delete", |tx| {
             let phase = tx.get::<Phase>(id)?;
             ensure_writable(tx, phase.scope)?;
             let target = tx.get::<Phase>(move_tasks_to)?;
@@ -267,7 +267,7 @@ impl Store {
         if rules.wip_limit == Some(0) {
             return Err(crate::invalid::invalid0("phase.wip_min"));
         }
-        self.write("Reglas de fase", |tx| {
+        self.write("phase.rules", |tx| {
             let phase = tx.get::<Phase>(id)?;
             ensure_writable(tx, phase.scope)?;
             for from in &rules.only_from {

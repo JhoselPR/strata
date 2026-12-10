@@ -289,7 +289,7 @@ impl Store {
     pub fn quick_add(&mut self, scope: Scope, q: &QuickAdd) -> Result<(Task, Vec<String>)> {
         let title = non_empty("title", &q.title)?;
         validate_dates(None, q.due)?;
-        self.write("Añadir tarea rápida", |tx| {
+        self.write("task.quick_add", |tx| {
             ensure_scope(tx, scope)?;
             ensure_writable(tx, scope)?;
             let scope_sql = scope.to_string();
