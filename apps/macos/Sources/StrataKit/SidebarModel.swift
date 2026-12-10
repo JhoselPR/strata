@@ -24,6 +24,9 @@ public final class SidebarModel {
     public func toggle() {
         mode = mode == .pinned ? .collapsed : .pinned
         isPeeking = false
+        // The sidebar view is rebuilt, so a popover hold would never be released.
+        peekHeld = false
+        exitedWhileHeld = false
     }
 
     /// Starts a peek, only meaningful while collapsed.

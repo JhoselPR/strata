@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ImageIO
 import StrataKit
 
 /// Window backdrop: the theme's gradient over the system background, plus grain.
@@ -69,7 +70,27 @@ private struct ImageBackground: View {
             }
         }
         .task(id: path) {
-            image = path.flatMap { NSImage(contentsOfFile: $0) }
+            // Decoded and downsampled off the main thread; the previous image stays
+            // until the new one is ready.
+            guard let path else { image = nil; return }
+            let decoded = await Task.detached(priority: .userInitiated) { Self.thumbnail(path: path) }.value
+            guard !Task.isCancelled else { return }
+            image = decoded.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
         }
+    }
+
+    /// Longest side kept, enough for a large window on a retina display.
+    private nonisolated static let maxPixelSize = 2560
+
+    private nonisolated static func thumbnail(path: String) -> CGImage? {
+        let url = URL(fileURLWithPath: path) as CFURL
+        guard let source = CGImageSourceCreateWithURL(url, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }

@@ -45,3 +45,16 @@ import Testing
     model.hoverExited()
     #expect(!model.isPeeking)
 }
+
+@MainActor
+@Test func toggle_clears_the_hold() {
+    let model = SidebarModel()
+    model.toggle()
+    model.hoverEntered()
+    model.holdPeek(true) // popover open, then the sidebar view is torn down
+    model.toggle()
+    model.toggle()
+    model.hoverEntered()
+    model.hoverExited()
+    #expect(!model.isPeeking)
+}

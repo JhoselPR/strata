@@ -127,3 +127,37 @@ private func tempDir() -> URL {
     app.perform { try $0.setTheme(scope: nil, theme: theme) } // like MCP or undo would
     #expect(editor.draft.mode == .dark)
 }
+
+@MainActor
+@Test func stored_colors_are_normalized_on_load() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+
+    // The core refuses out-of-range colour counts, so they cannot arrive through set_theme.
+    var bad = ThemeEditor.defaultTheme
+    bad.colors = ["#111111", "#222222", "#333333", "#444444", "#555555"]
+    #expect(throws: (any Error).self) { try app.store.setTheme(scope: nil, theme: bad) }
+    bad.colors = []
+    #expect(throws: (any Error).self) { try app.store.setTheme(scope: nil, theme: bad) }
+
+    // What the editor does with such a theme if it ever arrives (older or hand-edited data).
+    bad.colors = ["#111111", "#222222", "#333333", "#444444", "#555555"]
+    #expect(ThemeEditor.normalized(bad).colors == ["#111111", "#222222", "#333333"])
+    bad.colors = []
+    #expect(ThemeEditor.normalized(bad).colors == ThemeEditor.defaultTheme.colors)
+}
+
+@MainActor
+@Test func commit_gesture_only_when_open() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let editor = ThemeEditor(app: app)
+    let before = app.undoLabel
+    editor.commitGesture() // no gesture: nothing written
+    #expect(app.undoLabel == before)
+    editor.setIntensity(0.9, committing: false)
+    editor.commitGesture()
+    #expect(try app.store.theme(scope: nil).intensity == 0.9)
+}

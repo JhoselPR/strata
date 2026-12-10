@@ -44,6 +44,8 @@ struct Sidebar<Views: View, Content: View>: View {
                         ThemePicker(editor: theme)
                     }
                     .onChange(of: pickerOpen) { _, open in onPickerChange(open) }
+                    // The view can go away with the popover open; release the peek hold.
+                    .onDisappear { if pickerOpen { onPickerChange(false) } }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, SidebarMetrics.topInset)

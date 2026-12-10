@@ -48,7 +48,7 @@ struct ThemePicker: View {
                 Slider(
                     value: Binding(get: { Double(editor.draft.grain) }, set: { editor.setGrain(Float($0), committing: false) }),
                     in: 0...1,
-                    onEditingChanged: { if !$0 { editor.setGrain(editor.draft.grain, committing: true) } }
+                    onEditingChanged: { if !$0 { editor.commitGesture() } }
                 )
             }
 
@@ -56,7 +56,7 @@ struct ThemePicker: View {
                 Slider(
                     value: Binding(get: { Double(editor.draft.intensity) }, set: { editor.setIntensity(Float($0), committing: false) }),
                     in: 0...1,
-                    onEditingChanged: { if !$0 { editor.setIntensity(editor.draft.intensity, committing: true) } }
+                    onEditingChanged: { if !$0 { editor.commitGesture() } }
                 )
             }
 
@@ -68,6 +68,9 @@ struct ThemePicker: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                if kind == .image {
+                    Button("Cambiar imagen…") { chooseImage() }
+                }
                 if kind == .color {
                     swatchGrid { editor.setBackgroundColor($0) }
                 }
@@ -75,6 +78,7 @@ struct ThemePicker: View {
         }
         .padding(16)
         .frame(width: 280)
+        .onDisappear { editor.commitGesture() }
     }
 
     private func select(_ new: BackgroundKind) {
@@ -90,7 +94,7 @@ struct ThemePicker: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = ["png", "jpg", "jpeg", "heic", "webp"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = ThemeEditor.imageExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
         panel.message = "Elige una imagen de fondo"
         if panel.runModal() == .OK, let url = panel.url {
             editor.setBackgroundImage(url: url)
@@ -105,7 +109,7 @@ struct ThemePicker: View {
     }
 
     private func swatchGrid(pick: @escaping (String) -> Void) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 8), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 6), spacing: 6) {
             ForEach(ThemeEditor.palette, id: \.self) { hex in
                 Button { pick(hex) } label: {
                     Circle().fill(Color(hex: hex) ?? .gray)

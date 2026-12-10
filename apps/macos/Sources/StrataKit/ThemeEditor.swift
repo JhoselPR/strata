@@ -55,6 +55,14 @@ public final class ThemeEditor {
 
     // MARK: - Reads
 
+    /// Keeps what is stored within what the editor can show and fix: 1 to 3 colours.
+    static func normalized(_ theme: ThemeRecord) -> ThemeRecord {
+        var theme = theme
+        theme.colors = Array(theme.colors.prefix(maxColors))
+        if theme.colors.isEmpty { theme.colors = defaultTheme.colors }
+        return theme
+    }
+
     /// A reload (e.g. after a change over MCP or an undo) must not discard a slider
     /// gesture that is still going on.
     private func reloadIfIdle() {
@@ -63,7 +71,7 @@ public final class ThemeEditor {
 
     private func load() {
         do {
-            draft = try app.store.theme(scope: space.scope)
+            draft = Self.normalized(try app.store.theme(scope: space.scope))
             app.clearLoadFailure(source: "theme")
         } catch {
             draft = Self.defaultTheme
@@ -108,6 +116,13 @@ public final class ThemeEditor {
         var theme = draft
         theme.intensity = min(max(value, 0), 1)
         slide(theme, committing: committing)
+    }
+
+    /// Ends a slider gesture: writes the draft only if a gesture is open, so a slider
+    /// released without changes (or a picker closed mid-gesture, twice) adds no undo step.
+    public func commitGesture() {
+        guard gestureOpen else { return }
+        commit(draft)
     }
 
     public func setBackgroundNone() {
