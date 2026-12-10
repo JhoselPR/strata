@@ -402,7 +402,7 @@ apps/macos/
 - [ ] **Step 1: Tests**
 
 ```swift
-@Test func suggest_key_from_name()                       // "Cliente X"→"CX"; "Strata"→"KA"; "Proyecto de mi casa"→"PDMC"; "Ñandú Éxito"→"NE"
+@Test func suggest_key_from_name()                       // "Cliente X"→"CX"; "Strata"→"ST"; "Proyecto de mi casa"→"PDMC"; "Ñandú Éxito"→"NE"
 @Test func suggest_key_avoids_taken_and_gen()            // taken ["CX"] para "Cliente X" → "CL"; "Gestión Eventos Nuevos" no devuelve "GEN"
 @Test func symbols_are_valid_and_searchable()
 @Test func delete_nonempty_collection_requires_destination() // .needsDestination, proyectos intactos; con destino → proyectos movidos, colección borrada
