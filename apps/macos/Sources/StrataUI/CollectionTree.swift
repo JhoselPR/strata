@@ -175,6 +175,7 @@ private struct CollectionRow: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
         .background(isTargeted ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .hoverHighlight(cornerRadius: 6)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onToggle)
         .draggable(TreeItem(kind: .collection, id: collection.id)) {
@@ -217,6 +218,7 @@ private struct ProjectRow: View {
             (isTargeted ? Color.accentColor.opacity(0.18) : isCurrent ? Color.primary.opacity(0.08) : .clear),
             in: RoundedRectangle(cornerRadius: 6)
         )
+        .hoverHighlight(cornerRadius: 6, isActive: isCurrent || isTargeted)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .draggable(TreeItem(kind: .project, id: project.id)) {

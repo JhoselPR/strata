@@ -29,6 +29,7 @@ struct GeneralWorkArea: View {
     let model: CollectionsModel
     let view: SpaceView
     @Binding var sheet: GeneralSheet?
+    @Environment(\.titleBarLeading) private var titleBarLeading
 
     var body: some View {
         if model.isEmpty {
@@ -41,6 +42,7 @@ struct GeneralWorkArea: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
+                .padding(.leading, titleBarLeading)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
                 Divider()

@@ -19,6 +19,7 @@ struct SpaceSelector: View {
                 Image(systemName: home ? "house.fill" : "house")
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
+                    .hoverHighlight(cornerRadius: 6)
             }
             .buttonStyle(.plain)
             .foregroundStyle(home ? .primary : .secondary)
@@ -32,6 +33,7 @@ struct SpaceSelector: View {
                 Image(systemName: "plus")
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
+                    .hoverHighlight(cornerRadius: 6)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)

@@ -55,6 +55,8 @@ struct MainWindow: View {
                 .padding(.trailing, inset)
                 .padding(.vertical, inset)
                 .padding(.leading, sidebar.mode == .pinned ? 0 : inset / 2)
+                // Hidden sidebar: the title-bar controls sit over the card's header row.
+                .environment(\.titleBarLeading, sidebar.mode == .pinned ? 0 : 40)
             }
 
             if sidebar.mode == .collapsed {
@@ -77,6 +79,13 @@ struct MainWindow: View {
                     .onHover { inside in if !inside { sidebar.hoverExited() } }
                     .transition(Motion.slide(from: .leading, reduce: reduce))
             }
+        }
+        // The sidebar button: one, fixed next to the traffic lights, above every sidebar mode.
+        .overlay(alignment: .topLeading) {
+            SidebarToggleButton(action: { sidebar.toggle() })
+                .environment(\.colorScheme, sidebarScheme)
+                .position(SidebarMetrics.togglePosition)
+                .ignoresSafeArea(.container, edges: .top)
         }
         .animation(Motion.peek, value: sidebar.isPeeking)
         .animation(Motion.move(Motion.sidebarToggle, reduce: reduce), value: sidebar.mode)

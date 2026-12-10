@@ -20,6 +20,7 @@ struct ProjectSpace: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(view == current ? Color.primary.opacity(0.10) : .clear, in: Capsule())
+                            .hoverHighlight(cornerRadius: 12, isActive: view == current)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)

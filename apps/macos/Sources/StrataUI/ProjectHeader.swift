@@ -7,6 +7,7 @@ struct ProjectHeader: View {
     let model: AppModel
     let project: ProjectRecord
 
+    @Environment(\.titleBarLeading) private var titleBarLeading
     @State private var header: ProjectHeaderModel?
 
     /// Reload when the project changes or after any reload of the data (MCP edits included).
@@ -43,6 +44,7 @@ struct ProjectHeader: View {
             }
         }
         .padding(.horizontal, 16)
+        .padding(.leading, titleBarLeading)
         .padding(.top, 10)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity, alignment: .leading)

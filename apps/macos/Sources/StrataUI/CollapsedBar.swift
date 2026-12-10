@@ -11,8 +11,8 @@ struct CollapsedBar: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            SidebarToggleButton(action: onExpand)
-                .padding(.top, SidebarMetrics.topInset + 6)
+            // Below the title bar's row, where the traffic lights and the sidebar button sit.
+            Color.clear.frame(height: SidebarMetrics.titleBarHeight)
 
             let space = spaces.current
             let selected = model.currentView(for: space)
@@ -20,6 +20,9 @@ struct CollapsedBar: View {
                 Button { model.setView(view, for: space) } label: {
                     Image(systemName: view.symbol)
                         .foregroundStyle(view == selected ? Color.primary : Color.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                        .hoverHighlight(cornerRadius: 7, isActive: view == selected)
                 }
                 .buttonStyle(.plain)
                 .help(view.title)

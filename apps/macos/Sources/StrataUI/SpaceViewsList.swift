@@ -37,6 +37,7 @@ struct SpaceViewsList: View {
                                 .matchedGeometryEffect(id: "selection", in: selection)
                         }
                     }
+                    .hoverHighlight(cornerRadius: 7, isActive: isSelected)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

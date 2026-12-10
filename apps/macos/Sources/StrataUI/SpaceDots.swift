@@ -66,6 +66,7 @@ struct SpaceDots: View {
             // A bigger hit area than the dot itself.
             .frame(width: max(Self.icon, Self.dot + 8), height: 28)
             .contentShape(Rectangle())
+            .hoverHighlight(cornerRadius: 6)
         }
         .buttonStyle(.plain)
         .help(spaces.name(of: space))

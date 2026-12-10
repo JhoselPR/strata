@@ -8,6 +8,9 @@ enum SidebarMetrics {
     static let topInset: CGFloat = 28
     /// Height of the traffic lights' row when content runs up into the title bar.
     static let titleBarHeight: CGFloat = 32
+    /// Centre of the sidebar button in window coordinates: right of the traffic lights, on
+    /// their row, the same in every sidebar mode.
+    static let togglePosition = CGPoint(x: 88, y: 16)
 }
 
 /// Full sidebar: header, the space's page (title, views, own content) on a rail, and the
@@ -32,17 +35,9 @@ struct Sidebar<Page: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                GlassEffectContainer(spacing: 8) {
-                    VStack(spacing: 10) {
-                        // Right of the traffic lights.
-                        HStack {
-                            Spacer()
-                            SidebarToggleButton(action: onToggle)
-                        }
-                        .frame(height: SidebarMetrics.titleBarHeight)
-                        SearchField(onActivate: onSearch)
-                    }
-                }
+                // Below the title bar's row (traffic lights and the window's fixed sidebar button).
+                SearchField(onActivate: onSearch)
+                    .padding(.top, SidebarMetrics.titleBarHeight + 10)
                 .padding(.horizontal, 10)
 
                 SidebarRail(spaces: spaces) { space, isCurrent in
