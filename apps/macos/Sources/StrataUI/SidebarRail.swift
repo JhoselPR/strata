@@ -21,6 +21,9 @@ struct SidebarRail<Page: View>: View {
             page(spaces.current, true)
                 .frame(width: width)
                 .offset(x: progress * width)
+                // A switch without a gesture fades with the gradient and the card.
+                .id(spaces.current)
+                .transition(.opacity)
             if progress < 0, let next = spaces.neighbor(.next) {
                 page(next, false)
                     .frame(width: width)
@@ -33,6 +36,7 @@ struct SidebarRail<Page: View>: View {
                     .allowsHitTesting(false)
             }
         }
+        .animation(Motion.spaceSwitch, value: spaces.current)
         .frame(width: width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()

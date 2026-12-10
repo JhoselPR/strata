@@ -7,9 +7,8 @@ enum Motion {
     static func spaceSlide(reduce: Bool) -> Animation {
         reduce ? reducedFade : .spring(duration: 0.45, bounce: 0)
     }
-    /// The gradient between spaces. The spec suggests ~0.5 s but caps all motion at 0.45 s.
-    static let themeFade: Animation = .easeInOut(duration: 0.45)
-    static let contentCrossfade: Animation = .easeInOut(duration: 0.25)
+    /// Switching space without a gesture: the sidebar, the gradient and the card fade together.
+    static let spaceSwitch: Animation = .easeInOut(duration: 0.3)
     static let disclosure: Animation = .easeInOut(duration: 0.3)
     static let sidebarToggle: Animation = .easeInOut(duration: 0.3)
     static let peek: Animation = .easeOut(duration: 0.2)

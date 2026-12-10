@@ -21,7 +21,7 @@ struct MainWindow: View {
         ZStack(alignment: .leading) {
             ThemeBackground(theme: theme.draft)
                 // Between spaces only: editing the theme has no extra animation.
-                .animation(Motion.themeFade, value: theme.space)
+                .animation(Motion.spaceSwitch, value: theme.space)
             // During a space swipe the neighbour's gradient fades in as it slides over.
             if let neighbor = swipeNeighbor {
                 ThemeBackground(theme: theme.preview(of: neighbor))
@@ -51,7 +51,7 @@ struct MainWindow: View {
                     .id(spaces.current)
                     .transition(.opacity)
                 }
-                .animation(Motion.contentCrossfade, value: spaces.current)
+                .animation(Motion.spaceSwitch, value: spaces.current)
                 .padding(.trailing, inset)
                 .padding(.vertical, inset)
                 .padding(.leading, sidebar.mode == .pinned ? 0 : inset / 2)

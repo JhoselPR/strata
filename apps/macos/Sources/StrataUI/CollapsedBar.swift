@@ -18,6 +18,7 @@ struct CollapsedBar: View {
 
             let space = spaces.current
             let selected = model.currentView(for: space)
+            VStack(spacing: 14) {
             ForEach(SpaceView.views(for: space)) { view in
                 Button { model.setView(view, for: space) } label: {
                     Image(systemName: view.symbol)
@@ -34,6 +35,9 @@ struct CollapsedBar: View {
                 .accessibilityLabel(view.title)
                 .accessibilityAddTraits(view == selected ? .isSelected : [])
             }
+            }
+            .id(space)
+            .transition(.opacity)
 
             Spacer(minLength: 0)
 
@@ -45,6 +49,7 @@ struct CollapsedBar: View {
         }
         .foregroundStyle(.secondary)
         // Straight on the window's gradient, like a narrow strip of the sidebar: no card.
+        .animation(Motion.spaceSwitch, value: spaces.current)
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
         .ignoresSafeArea(.container, edges: .top)
