@@ -26,6 +26,7 @@ struct CollectionTree: View {
     @Binding var sheet: GeneralSheet?
 
     @State private var collapsed: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -69,6 +70,7 @@ struct CollectionTree: View {
                                     onDrop: { drop($0, on: collection.id, at: index) }
                                 )
                                 .contextMenu { projectMenu(project) }
+                                .transition(Motion.slide(from: .top, reduce: reduce))
                             }
                         }
                     }
@@ -80,7 +82,9 @@ struct CollectionTree: View {
     }
 
     private func toggle(_ id: String) {
-        if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
+        withAnimation(Motion.move(Motion.disclosure, reduce: reduce)) {
+            if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
+        }
     }
 
     /// A project dropped on a collection moves into it; a collection takes that one's place.

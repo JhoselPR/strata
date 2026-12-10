@@ -25,6 +25,7 @@ struct Sidebar<Page: View>: View {
     /// Told when the theme popover opens or closes (the peeked sidebar must stay open meanwhile).
     var onPickerChange: (Bool) -> Void = { _ in }
     @State private var pickerOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     /// A space's views and own content (collection tree in General), below its title.
     @ViewBuilder var page: (Space) -> Page
 
@@ -54,7 +55,7 @@ struct Sidebar<Page: View>: View {
             // Swipes are caught above the selector only, so its own row can scroll.
             .background(SwipeCatcher(makePager: { SidebarRail<EmptyView>.pager(for: spaces) },
                                      onProgress: { spaces.pageProgress = $0 },
-                                     onEnd: { SidebarRail<EmptyView>.finish($0, spaces: spaces) }))
+                                     onEnd: { SidebarRail<EmptyView>.finish($0, spaces: spaces, reduce: reduce) }))
 
             SpaceSelector(spaces: spaces, onNewProject: onNewProject, onChangeIcon: onChangeIcon,
                           onCustomize: { pickerOpen = true }, onArchive: onArchive)

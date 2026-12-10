@@ -8,6 +8,8 @@ struct SpaceViewsList: View {
     /// The space whose views to list (a neighbour during a swipe); the current one by default.
     var space: Space? = nil
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Namespace private var selection
 
     var body: some View {
         let space = self.space ?? spaces.current
@@ -16,7 +18,7 @@ struct SpaceViewsList: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SpaceView.views(for: space)) { view in
                 let isSelected = view == selected
-                Button { model.setView(view, for: space) } label: {
+                Button { withAnimation(Motion.move(Motion.viewSwitch, reduce: reduce)) { model.setView(view, for: space) } } label: {
                     HStack {
                         Label(view.title, systemImage: view.symbol)
                         Spacer()
@@ -27,8 +29,14 @@ struct SpaceViewsList: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(isSelected ? Color.white.opacity(scheme == .light ? 0.55 : 0.20) : .clear,
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background {
+                        // The highlight glides from row to row.
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.white.opacity(scheme == .light ? 0.55 : 0.20))
+                                .matchedGeometryEffect(id: "selection", in: selection)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

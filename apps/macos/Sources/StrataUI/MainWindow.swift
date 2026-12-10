@@ -12,6 +12,7 @@ struct MainWindow: View {
     @State private var sheet: GeneralSheet?
     @State private var searchTaps = 0
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     private let inset: CGFloat = 8
     private let edgeZone: CGFloat = 8
@@ -19,6 +20,8 @@ struct MainWindow: View {
     var body: some View {
         ZStack(alignment: .leading) {
             ThemeBackground(theme: theme.draft)
+                // Between spaces only: editing the theme has no extra animation.
+                .animation(Motion.themeFade, value: theme.space)
             // During a space swipe the neighbour's gradient fades in as it slides over.
             if let neighbor = swipeNeighbor {
                 ThemeBackground(theme: theme.preview(of: neighbor))
@@ -29,18 +32,26 @@ struct MainWindow: View {
                 switch sidebar.mode {
                 case .pinned:
                     sidebarView
+                        .transition(Motion.slide(from: .leading, reduce: reduce))
                 case .collapsed:
                     CollapsedBar(model: model, spaces: spaces, onExpand: { sidebar.toggle() })
                         .environment(\.colorScheme, sidebarScheme)
                         .onHover { inside in if inside { sidebar.hoverEntered() } }
+                        .transition(.opacity)
                 }
                 WorkArea(background: theme.draft.background, imagePath: theme.backgroundImagePath) {
-                    if let project = spaces.project(for: spaces.current) {
-                        ProjectSpace(model: model, project: project)
-                    } else {
-                        GeneralWorkArea(model: collections, view: model.currentView(for: .general), sheet: $sheet)
+                    Group {
+                        if let project = spaces.project(for: spaces.current) {
+                            ProjectSpace(model: model, project: project)
+                        } else {
+                            GeneralWorkArea(model: collections, view: model.currentView(for: .general), sheet: $sheet)
+                        }
                     }
+                    // Crossfade between spaces.
+                    .id(spaces.current)
+                    .transition(.opacity)
                 }
+                .animation(Motion.contentCrossfade, value: spaces.current)
                 .padding(.trailing, inset)
                 .padding(.vertical, inset)
                 .padding(.leading, sidebar.mode == .pinned ? 0 : inset / 2)
@@ -64,10 +75,11 @@ struct MainWindow: View {
                     .padding(.vertical, 8)
                     .padding(.leading, 8)
                     .onHover { inside in if !inside { sidebar.hoverExited() } }
-                    .transition(.move(edge: .leading))
+                    .transition(Motion.slide(from: .leading, reduce: reduce))
             }
         }
-        .animation(.easeOut(duration: 0.15), value: sidebar.isPeeking)
+        .animation(Motion.peek, value: sidebar.isPeeking)
+        .animation(Motion.move(Motion.sidebarToggle, reduce: reduce), value: sidebar.mode)
         .toast(L("Coming soon"), trigger: searchTaps)
         .background {
             // ⌘K: search arrives with plan 4.

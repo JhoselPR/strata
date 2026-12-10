@@ -15,7 +15,7 @@ struct ProjectSpace: View {
                 .id(project.id)
             HStack(spacing: 4) {
                 ForEach(Array(SpaceView.shortcutViews(for: space).enumerated()), id: \.element) { index, view in
-                    Button { model.setView(view, for: space) } label: {
+                    Button { withAnimation(Motion.viewSwitch) { model.setView(view, for: space) } } label: {
                         Text(view.title)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
@@ -32,6 +32,9 @@ struct ProjectSpace: View {
             .padding(.bottom, 6)
             Divider()
             ComingSoonView(view: current)
+                .id(current)
+                .transition(.opacity)
         }
+        .animation(Motion.viewSwitch, value: current)
     }
 }

@@ -7,6 +7,7 @@ struct SidebarRail<Page: View>: View {
     @Bindable var spaces: SpacesModel
     @ViewBuilder var page: (Space, _ isCurrent: Bool) -> Page
 
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var mousePager: SpacePager?
     @State private var lastTranslation: CGFloat = 0
 
@@ -53,7 +54,7 @@ struct SidebarRail<Page: View>: View {
                 .onEnded { value in
                     let step = mousePager?.end(velocityX: value.velocity.width)
                     mousePager = nil
-                    Self.finish(step, spaces: spaces)
+                    Self.finish(step, spaces: spaces, reduce: reduce)
                 }
         )
     }
@@ -65,8 +66,8 @@ struct SidebarRail<Page: View>: View {
     }
 
     /// Lands the rail: slides on to the neighbour and switches, or springs back.
-    static func finish(_ step: SwipeStep?, spaces: SpacesModel) {
-        let spring = Animation.spring(duration: 0.45, bounce: 0)
+    static func finish(_ step: SwipeStep?, spaces: SpacesModel, reduce: Bool = false) {
+        let spring = Motion.spaceSlide(reduce: reduce)
         guard let step, spaces.neighbor(step) != nil else {
             withAnimation(spring) { spaces.pageProgress = 0 }
             return
@@ -74,12 +75,12 @@ struct SidebarRail<Page: View>: View {
         withAnimation(spring, completionCriteria: .logicallyComplete) {
             spaces.pageProgress = step == .next ? -1 : 1
         } completion: {
+            // The rail is already on the neighbour: it snaps back to 0 as the page swaps,
+            // while the work area crossfades to the new space.
             var still = Transaction()
             still.disablesAnimations = true
-            withTransaction(still) {
-                spaces.handle(step)
-                spaces.pageProgress = 0
-            }
+            withTransaction(still) { spaces.pageProgress = 0 }
+            withAnimation(Motion.contentCrossfade) { spaces.handle(step) }
         }
     }
 }

@@ -44,12 +44,17 @@ struct GeneralWorkArea: View {
                 .padding(.top, 10)
                 .padding(.bottom, 8)
                 Divider()
-                if view == .archived {
-                    ArchivedView(model: model)
-                } else {
-                    ComingSoonView(view: view)
+                Group {
+                    if view == .archived {
+                        ArchivedView(model: model)
+                    } else {
+                        ComingSoonView(view: view)
+                    }
                 }
+                .id(view)
+                .transition(.opacity)
             }
+            .animation(Motion.viewSwitch, value: view)
         }
     }
 }
