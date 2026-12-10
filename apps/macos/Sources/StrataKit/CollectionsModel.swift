@@ -68,8 +68,9 @@ public final class CollectionsModel {
     // MARK: Form submissions: the error comes back, no alert.
 
     @discardableResult
-    public func createCollection(name: String, symbol: String, color: String) -> StrataError? {
-        submit { _ = try $0.createCollection(name: name, symbol: symbol, color: color) }
+    /// Collections share one icon (`defaultSymbol`) in their own colour, so they never look like projects.
+    public func createCollection(name: String, color: String) -> StrataError? {
+        submit { _ = try $0.createCollection(name: name, symbol: Self.defaultSymbol, color: color) }
     }
 
     @discardableResult
@@ -78,8 +79,8 @@ public final class CollectionsModel {
     }
 
     @discardableResult
-    public func setSymbolAndColor(id: String, symbol: String, color: String) -> StrataError? {
-        submit { _ = try $0.updateCollection(id: id, name: nil, symbol: symbol, color: color) }
+    public func setColor(id: String, color: String) -> StrataError? {
+        submit { _ = try $0.updateCollection(id: id, name: nil, symbol: nil, color: color) }
     }
 
     @discardableResult

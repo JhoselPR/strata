@@ -1,15 +1,15 @@
 import SwiftUI
 import StrataKit
 
-/// Creates a collection (name, symbol, colour) or changes an existing one's symbol and colour.
+/// Creates a collection (name and colour) or changes an existing one's colour. Every
+/// collection uses the same folder icon, in its own colour.
 struct CollectionSheet: View {
     let model: CollectionsModel
-    /// The collection whose symbol and colour are edited; `nil` to create one.
+    /// The collection whose colour is edited; `nil` to create one.
     let editing: CollectionRecord?
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var symbol = CollectionsModel.defaultSymbol
     @State private var color = CollectionsModel.palette[0]
     @State private var error: String?
 
@@ -17,14 +17,13 @@ struct CollectionSheet: View {
         self.model = model
         self.editing = editing
         if let editing {
-            _symbol = State(initialValue: editing.symbol)
             _color = State(initialValue: editing.color)
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(editing == nil ? L("New collection") : L("Symbol and color of “\(editing!.name)”"))
+            Text(editing == nil ? L("New collection") : L("Color of “\(editing!.name)”"))
                 .font(.headline)
 
             if editing == nil {
@@ -32,8 +31,12 @@ struct CollectionSheet: View {
                     .textFieldStyle(.roundedBorder)
             }
 
-            ColorPalette(selection: $color)
-            SymbolPicker(selection: $symbol, tint: Color(hex: color) ?? .accentColor)
+            HStack(spacing: 10) {
+                Image(systemName: "folder.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color(hex: color) ?? .accentColor)
+                ColorPalette(selection: $color)
+            }
 
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red)
@@ -56,10 +59,10 @@ struct CollectionSheet: View {
     private func save() {
         let failure: StrataError?
         if let editing {
-            guard editing.symbol != symbol || editing.color != color else { return dismiss() }
-            failure = model.setSymbolAndColor(id: editing.id, symbol: symbol, color: color)
+            guard editing.color != color else { return dismiss() }
+            failure = model.setColor(id: editing.id, color: color)
         } else {
-            failure = model.createCollection(name: name.trimmingCharacters(in: .whitespaces), symbol: symbol, color: color)
+            failure = model.createCollection(name: name.trimmingCharacters(in: .whitespaces), color: color)
         }
         if let failure {
             error = ErrorText.message(failure)

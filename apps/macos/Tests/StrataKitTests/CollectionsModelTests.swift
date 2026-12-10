@@ -13,8 +13,8 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
-    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
-    model.createCollection(name: "Casa", symbol: "house", color: "#33AA66")
+    model.createCollection(name: "Trabajo", color: "#3366FF")
+    model.createCollection(name: "Casa", color: "#33AA66")
     let work = app.collections[0].id
     let home = app.collections[1].id
     model.createProject(collectionId: work, name: "Uno", key: "UNO", symbol: "folder")
@@ -46,7 +46,7 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
-    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    model.createCollection(name: "Trabajo", color: "#3366FF")
     let work = app.collections[0].id
     // A project added elsewhere, not yet reloaded: the app still sees an empty collection.
     let other = try StrataStore.openAsAgent(dataDir: dir.path)
@@ -65,12 +65,12 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
-    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    model.createCollection(name: "Trabajo", color: "#3366FF")
     let work = app.collections[0].id
     model.createProject(collectionId: work, name: "Uno", key: "UNO", symbol: "folder")
     model.archiveProject(id: app.projects[0].id)
     #expect(model.deleteCollection(id: work, moveProjectsTo: nil) == .needsDestination)
-    model.createCollection(name: "Vacía", symbol: "tray", color: "#112233")
+    model.createCollection(name: "Vacía", color: "#112233")
     let empty = app.collections[1].id
     #expect(model.deleteCollection(id: empty, moveProjectsTo: nil) == .deleted)
     #expect(app.collections.map(\.id) == [work])
@@ -83,9 +83,9 @@ private func tempDir() -> URL {
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
     #expect(model.isEmpty)
-    model.createCollection(name: "A", symbol: "tray", color: "#112233")
-    model.createCollection(name: "B", symbol: "tray", color: "#112233")
-    model.createCollection(name: "C", symbol: "tray", color: "#112233")
+    model.createCollection(name: "A", color: "#112233")
+    model.createCollection(name: "B", color: "#112233")
+    model.createCollection(name: "C", color: "#112233")
     let ids = app.collections.map(\.id)
     model.createProject(collectionId: ids[1], name: "B1", key: "BA", symbol: "folder")
     model.createProject(collectionId: ids[0], name: "A1", key: "AA", symbol: "folder")
@@ -110,7 +110,7 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
-    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    model.createCollection(name: "Trabajo", color: "#3366FF")
     let col = app.collections[0].id
     model.createProject(collectionId: col, name: "Uno", key: "UNO", symbol: "folder")
     let id = app.projects[0].id
@@ -140,7 +140,7 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let model = CollectionsModel(app: app)
-    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    model.createCollection(name: "Trabajo", color: "#3366FF")
     let col = app.collections[0].id
     #expect(model.createProject(collectionId: col, name: "Uno", key: "UNO", symbol: "folder") == nil)
 
@@ -168,4 +168,29 @@ private func tempDir() -> URL {
     #expect(model.tree.map(\.0.name) == ["Nueva", "Otra"])
     #expect(model.tree[1].1.isEmpty)
     #expect(app.alert == nil)
+}
+
+@MainActor
+@Test func create_collection_uses_default_symbol() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let model = CollectionsModel(app: app)
+    #expect(model.createCollection(name: "Trabajo", color: "#7A5BD6") == nil)
+    #expect(app.collections.first?.symbol == CollectionsModel.defaultSymbol)
+    #expect(app.collections.first?.color == "#7A5BD6")
+}
+
+@MainActor
+@Test func set_color_keeps_symbol() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let model = CollectionsModel(app: app)
+    model.createCollection(name: "Trabajo", color: "#7A5BD6")
+    let id = app.collections[0].id
+    #expect(model.setColor(id: id, color: "#2EAD7B") == nil)
+    #expect(app.collections[0].color == "#2EAD7B")
+    #expect(app.collections[0].symbol == CollectionsModel.defaultSymbol)
+    #expect(app.collections[0].name == "Trabajo")
 }

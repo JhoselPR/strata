@@ -13,6 +13,8 @@ public struct ProjectHeaderModel: Equatable {
     public let shortDescription: String
     public let links: [HeaderLink]
     public let summaryLine: String
+    /// The one-line header's summary: open tasks and those due this week, without the next task.
+    public var compactSummary: String { summaryLine }
     /// "CX-4 Title", or nil when nothing is pending.
     public let nextTask: String?
     /// Done over total, 0 when the project has no tasks.
@@ -22,7 +24,7 @@ public struct ProjectHeaderModel: Equatable {
     /// Links may come from agents: only these schemes are ever opened.
     static let openableSchemes: Set<String> = ["http", "https", "mailto"]
 
-    public init(project: ProjectRecord, collectionName: String?, summary: SummaryRecord?) {
+    public init(project: ProjectRecord, collectionName: String?, summary: SummaryRecord?, bundle: Bundle = Strings.bundle) {
         breadcrumb = [collectionName, project.name].compactMap { $0 }.joined(separator: " › ")
         symbol = project.symbol
         shortDescription = Self.shortDescription(of: project.descriptionMd)
@@ -34,9 +36,9 @@ public struct ProjectHeaderModel: Equatable {
             return HeaderLink(title: title.isEmpty ? (url.host ?? text) : title, url: url)
         }
         let s = summary ?? SummaryRecord(open: 0, dueThisWeek: 0, nextTask: nil, done: 0, total: 0)
-        let opens = s.open == 1 ? L("1 open") : L("\(Int(s.open)) open")
-        let dues = s.dueThisWeek == 1 ? L("1 due") : L("\(Int(s.dueThisWeek)) due")
-        summaryLine = L("\(opens) · \(dues) this week")
+        let opens = s.open == 1 ? L("1 open", bundle: bundle) : L("\(Int(s.open)) open", bundle: bundle)
+        let dues = s.dueThisWeek == 1 ? L("1 due", bundle: bundle) : L("\(Int(s.dueThisWeek)) due", bundle: bundle)
+        summaryLine = L("\(opens) · \(dues) this week", bundle: bundle)
         nextTask = s.nextTask.map { "\($0.displayId) \($0.title)" }
         progress = s.total == 0 ? 0 : Double(s.done) / Double(s.total)
     }

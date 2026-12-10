@@ -31,10 +31,23 @@ struct GeneralWorkArea: View {
     var body: some View {
         if model.isEmpty {
             FirstRunView(sheet: $sheet)
-        } else if view == .archived {
-            ArchivedView(model: model)
         } else {
-            ComingSoonView(view: view)
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "house").foregroundStyle(.secondary)
+                    Text(verbatim: "\(L("General")) › \(view.title)").font(.headline).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+                Divider()
+                if view == .archived {
+                    ArchivedView(model: model)
+                } else {
+                    ComingSoonView(view: view)
+                }
+            }
         }
     }
 }

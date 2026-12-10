@@ -27,6 +27,8 @@
 "Collections" = "Colecciones";
 "Color" = "Color";
 "Color field" = "Campo de color";
+"Color of “%@”" = "Color de «%@»";
+"Color…" = "Color…";
 "Coming soon" = "Próximamente";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.";
 "Context" = "Contexto";
@@ -84,6 +86,7 @@
 "Pinned" = "Fijadas";
 "Previous Space" = "Espacio anterior";
 "Progress" = "Progreso";
+"Project details" = "Detalles del proyecto";
 "Quick color" = "Color rápido";
 "Redo" = "Rehacer";
 "Redo %@" = "Rehacer %@";
@@ -103,8 +106,6 @@
 "Show/Hide Sidebar" = "Mostrar/ocultar barra lateral";
 "Space" = "Espacio";
 "Start by creating a collection or a project" = "Empieza creando una colección o un proyecto";
-"Symbol and color of “%@”" = "Símbolo y color de «%@»";
-"Symbol and color…" = "Símbolo y color…";
 "System" = "Sistema";
 "That key already exists: %@" = "Esa clave ya existe: %@";
 "The collection still has projects." = "La colección todavía tiene proyectos.";

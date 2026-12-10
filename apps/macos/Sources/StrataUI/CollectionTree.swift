@@ -107,7 +107,7 @@ struct CollectionTree: View {
     @ViewBuilder
     private func collectionMenu(_ collection: CollectionRecord) -> some View {
         Button(L("Rename…")) { sheet = .renameCollection(collection) }
-        Button(L("Symbol and color…")) { sheet = .collectionAppearance(collection) }
+        Button(L("Color…")) { sheet = .collectionAppearance(collection) }
         Divider()
         Button(L("New project…")) { sheet = .newProject(collectionId: collection.id) }
         Button(L("New collection…")) { sheet = .newCollection }
@@ -159,7 +159,8 @@ private struct CollectionRow: View {
             .foregroundStyle(.secondary)
             .accessibilityLabel(isExpanded ? L("Collapse") : L("Expand"))
 
-            Image(systemName: SpaceSymbol.name(collection.symbol))
+            // One shared icon for every collection, in its colour, so they never read as projects.
+            Image(systemName: "folder.fill")
                 .foregroundStyle(Color(hex: collection.color) ?? .secondary)
                 .frame(width: 18)
             Text(collection.name)
@@ -173,7 +174,7 @@ private struct CollectionRow: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onToggle)
         .draggable(TreeItem(kind: .collection, id: collection.id)) {
-            Label(collection.name, systemImage: SpaceSymbol.name(collection.symbol))
+            Label(collection.name, systemImage: "folder.fill")
         }
         .dropDestination(for: TreeItem.self) { items, _ in onDrop(items) } isTargeted: { isTargeted = $0 }
     }

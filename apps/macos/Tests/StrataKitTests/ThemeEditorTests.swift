@@ -173,7 +173,7 @@ private func tempDir() -> URL {
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let collections = CollectionsModel(app: app)
-    collections.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    collections.createCollection(name: "Trabajo", color: "#3366FF")
     collections.createProject(collectionId: app.collections[0].id, name: "Uno", key: "UNO", symbol: "folder")
     let project = Space.project(id: app.projects[0].id)
 

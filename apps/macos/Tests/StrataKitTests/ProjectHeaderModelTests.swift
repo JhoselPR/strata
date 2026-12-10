@@ -130,3 +130,16 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     _ = ProjectHeaderModel.load(app: app, project: ghost, today: "2026-12-09")
     #expect(app.alert == other)
 }
+
+@Test func compact_summary() throws {
+    let en = try #require(Strings.bundle(for: "en"))
+    let es = try #require(Strings.bundle(for: "es"))
+    let summary = SummaryRecord(
+        open: 3, dueThisWeek: 1, nextTask: NextTaskRecord(displayId: "CX-4", title: "Pintar"), done: 1, total: 4
+    )
+    let header = ProjectHeaderModel(project: record(), collectionName: "Casa", summary: summary, bundle: en)
+    #expect(header.compactSummary == "3 open · 1 due this week")
+    #expect(!header.compactSummary.contains("CX-4"))
+    let spanish = ProjectHeaderModel(project: record(), collectionName: "Casa", summary: summary, bundle: es)
+    #expect(spanish.compactSummary == "3 abiertas · 1 vence esta semana")
+}
