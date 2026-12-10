@@ -15,6 +15,30 @@ public struct Session: Codable, Equatable {
         self.sidebar = sidebar
         self.views = views
     }
+
+    private enum CodingKeys: String, CodingKey { case space, sidebar, views }
+
+    /// Decodes each part on its own: whatever cannot be understood (a renamed view, an
+    /// unknown space kind, a missing key) falls back to its default and the rest is kept.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        space = (try? c.decodeIfPresent(Space.self, forKey: .space)) ?? .general
+        sidebar = (try? c.decodeIfPresent(SidebarMode.self, forKey: .sidebar)) ?? .pinned
+        views = [:]
+        guard var list = try? c.nestedUnkeyedContainer(forKey: .views) else { return }
+        // Alternating keys and values; a pair that cannot be read is dropped.
+        while !list.isAtEnd {
+            guard let key = try? list.decode(Lenient<Space>.self), !list.isAtEnd,
+                  let value = try? list.decode(Lenient<SpaceView>.self) else { break }
+            if let space = key.value, let view = value.value { views[space] = view }
+        }
+    }
+}
+
+/// Decodes to nil instead of throwing, so the surrounding container can move on.
+private struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }
 
 @MainActor
@@ -30,8 +54,15 @@ public enum SessionStore {
     /// Reads the saved session and fits it to what exists now. A missing or unreadable
     /// session gives the defaults; a vanished space gives General; a view that does
     /// not belong to its space gives that space's default.
-    public static func restore(store: StrataStore, spaces: SpacesModel) -> Session {
-        guard let json = (try? store.getUiState(key: key)) ?? nil,
+    public static func restore(
+        store: StrataStore, spaces: SpacesModel, onReadError: (Error) -> Void = { _ in }
+    ) -> Session {
+        let stored: String?
+        do { stored = try store.getUiState(key: key) } catch {
+            onReadError(error)
+            return Session()
+        }
+        guard let json = stored,
               var session = try? JSONDecoder().decode(Session.self, from: Data(json.utf8))
         else { return Session() }
         let available = spaces.ordered
@@ -64,7 +95,10 @@ public final class SessionSaver {
 
     /// Restores the saved session into the models, then starts watching them.
     public func start() {
-        let session = SessionStore.restore(store: app.store, spaces: spaces)
+        let app = app
+        let session = SessionStore.restore(store: app.store, spaces: spaces) {
+            app.reportLoadFailure($0, source: "session", title: "No se pudo leer la sesión")
+        }
         spaces.select(session.space)
         sidebar.mode = session.sidebar
         for (space, view) in session.views { app.setView(view, for: space) }

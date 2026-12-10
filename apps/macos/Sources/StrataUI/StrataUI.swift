@@ -54,14 +54,23 @@ public struct OpenErrorView: View {
 struct WindowFrameSaver: NSViewRepresentable {
     let name: String
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { [weak view] in
-            guard let window = view?.window, window.frameAutosaveName != name else { return }
+    func makeNSView(context: Context) -> NSView { FrameView(name: name) }
+
+    /// Names the window as soon as it is attached, before it is first shown, so the saved
+    /// frame is applied without a visible jump.
+    private final class FrameView: NSView {
+        let name: String
+        init(name: String) {
+            self.name = name
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            guard let window, window.frameAutosaveName != name else { return }
             window.setFrameUsingName(name)
             window.setFrameAutosaveName(name)
         }
-        return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}

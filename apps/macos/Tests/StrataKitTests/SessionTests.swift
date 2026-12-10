@@ -94,3 +94,44 @@ private func makeProject(_ app: AppModel) throws -> String {
     try await Task.sleep(for: .milliseconds(300))
     #expect(SessionStore.restore(store: app.store, spaces: spaces).views[.general] == .archived)
 }
+
+@MainActor
+@Test func partial_session_keeps_valid_parts() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let id = try makeProject(app)
+    let spaces = SpacesModel(app: app)
+    func enc(_ space: Space) throws -> String {
+        String(decoding: try JSONEncoder().encode(space), as: UTF8.self)
+    }
+    let proj = try enc(.project(id: id))
+    let gen = try enc(.general)
+
+    // Valid space plus an unknown view: the bad pair is dropped, the rest survives.
+    try app.store.setUiState(
+        key: "session",
+        json: #"{"space":\#(proj),"sidebar":"collapsed","views":[\#(gen),"pinned",\#(proj),"gone",\#(proj),"notes"]}"#
+    )
+    var restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.space == .project(id: id))
+    #expect(restored.sidebar == .collapsed)
+    #expect(restored.views == [.general: .pinned, .project(id: id): .notes])
+
+    // Missing sidebar key: default sidebar, the rest kept.
+    try app.store.setUiState(key: "session", json: #"{"space":\#(proj),"views":[\#(gen),"archived"]}"#)
+    restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.space == .project(id: id))
+    #expect(restored.sidebar == .pinned)
+    #expect(restored.views == [.general: .archived])
+
+    // Unknown space kind (and an odd-length views array): General, sidebar and valid views kept.
+    try app.store.setUiState(
+        key: "session",
+        json: #"{"space":{"workspace":{"id":"x"}},"sidebar":"collapsed","views":[\#(gen),"pinned",\#(gen)]}"#
+    )
+    restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.space == .general)
+    #expect(restored.sidebar == .collapsed)
+    #expect(restored.views == [.general: .pinned])
+}
