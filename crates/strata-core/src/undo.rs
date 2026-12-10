@@ -10,7 +10,7 @@
 //! validation), each checked against the current state just before it is applied.
 //! The whole replay is one write: any conflict rolls everything back.
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
 use crate::write::GroupKind;
@@ -36,6 +36,18 @@ enum Direction {
     Redo,
 }
 
+/// The group `dir` would act on: the single selection path shared by undo/redo and
+/// the label queries.
+fn target(conn: &Connection, dir: Direction) -> Result<Option<(Id, String)>> {
+    let sql = match dir {
+        Direction::Undo => UNDO_TARGET,
+        Direction::Redo => REDO_TARGET,
+    };
+    Ok(conn
+        .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
 struct Step {
     table: String,
     entity: Id,
@@ -55,6 +67,26 @@ fn is_bookkeeping(table: &str, field: &str) -> bool {
 }
 
 impl Store {
+    /// Label of the action `undo` would revert, without applying anything. It is
+    /// the newest action even if that one conflicts (it is the one blocking). `None`
+    /// if there is nothing to undo, and always for an MCP store.
+    pub fn undo_label(&self) -> Result<Option<String>> {
+        self.label(Direction::Undo)
+    }
+
+    /// Label of the action `redo` would re-apply, without applying anything.
+    /// `None` if there is nothing to redo, and always for an MCP store.
+    pub fn redo_label(&self) -> Result<Option<String>> {
+        self.label(Direction::Redo)
+    }
+
+    fn label(&self, dir: Direction) -> Result<Option<String>> {
+        if self.origin != Origin::User {
+            return Ok(None);
+        }
+        Ok(target(&self.conn, dir)?.map(|(_, label)| label))
+    }
+
     /// Reverts the user's newest not-undone action. Returns its label, or `None` if
     /// there is nothing to undo (always `None` for an MCP store). Fails with
     /// `UndoConflict`, changing nothing, if anything it touched changed since.
@@ -70,11 +102,7 @@ impl Store {
             return Ok(None);
         }
         self.write_as(GroupKind::Undo, "Deshacer", |tx| {
-            let target: Option<(Id, String)> = tx
-                .conn()
-                .query_row(UNDO_TARGET, [], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()?;
-            let Some((group, label)) = target else {
+            let Some((group, label)) = target(tx.conn(), Direction::Undo)? else {
                 return Ok(None);
             };
             tx.set_undo_of(group, &format!("Deshacer: {label}"))?;
@@ -97,11 +125,7 @@ impl Store {
             return Ok(None);
         }
         self.write_as(GroupKind::Redo, "Rehacer", |tx| {
-            let target: Option<(Id, String)> = tx
-                .conn()
-                .query_row(REDO_TARGET, [], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()?;
-            let Some((group, label)) = target else {
+            let Some((group, label)) = target(tx.conn(), Direction::Redo)? else {
                 return Ok(None);
             };
             tx.set_undo_of(group, &format!("Rehacer: {label}"))?;

@@ -645,3 +645,88 @@ fn redo_conflicts_on_unique_collision() {
     assert!(user.project(pid).is_err(), "nothing re-applied");
     assert_eq!(user.project(theirs).unwrap().key, "CX");
 }
+
+fn make_collection(store: &mut Store, name: &str) {
+    store
+        .create_collection(NewCollection {
+            name: name.into(),
+            symbol: "folder".into(),
+            color: "#3B82F6".into(),
+        })
+        .unwrap();
+}
+
+#[test]
+fn labels_follow_undo_and_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    assert_eq!(store.undo_label().unwrap(), None);
+    assert_eq!(store.redo_label().unwrap(), None);
+    make_collection(&mut store, "Trabajo");
+    assert_eq!(
+        store.undo_label().unwrap().as_deref(),
+        Some("Crear colección")
+    );
+    assert_eq!(store.redo_label().unwrap(), None);
+    store.undo().unwrap();
+    assert_eq!(
+        store.redo_label().unwrap().as_deref(),
+        Some("Crear colección")
+    );
+    assert_eq!(store.undo_label().unwrap(), None);
+}
+
+#[test]
+fn labels_skip_mcp_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    let mut mcp = open_mcp(&dir);
+    make_collection(&mut user, "A");
+    make_collection(&mut mcp, "B");
+    assert_eq!(
+        user.undo_label().unwrap().as_deref(),
+        Some("Crear colección")
+    );
+    let (_, scope) = project(&mut user, "ZZ");
+    let t = task(&mut user, scope, "t");
+    retitle(&mut user, t.id, "u");
+    let expected = user.undo_label().unwrap();
+    assert!(expected.is_some());
+    assert_ne!(expected.as_deref(), Some("Crear colección"));
+    // The MCP's newest action is not what the user would undo.
+    make_collection(&mut mcp, "C");
+    assert_eq!(user.undo_label().unwrap(), expected);
+}
+
+#[test]
+fn labels_write_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    make_collection(&mut store, "A");
+    make_collection(&mut store, "B");
+    store.undo().unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("strata.db")).unwrap();
+    let groups = |c: &rusqlite::Connection| -> i64 {
+        c.query_row("SELECT COUNT(*) FROM undo_groups", [], |r| r.get(0))
+            .unwrap()
+    };
+    let before = groups(&conn);
+    let v0 = store.data_version().unwrap();
+    store.undo_label().unwrap();
+    store.redo_label().unwrap();
+    assert_eq!(groups(&conn), before);
+    assert_eq!(store.data_version().unwrap(), v0);
+    // Nothing was applied: redo still has its target.
+    assert!(store.redo().unwrap().is_some());
+}
+
+#[test]
+fn mcp_store_has_no_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut user = open(&dir);
+    make_collection(&mut user, "A");
+    user.undo().unwrap();
+    let mcp = open_mcp(&dir);
+    assert_eq!(mcp.undo_label().unwrap(), None);
+    assert_eq!(mcp.redo_label().unwrap(), None);
+}
