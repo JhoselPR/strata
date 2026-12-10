@@ -1,9 +1,11 @@
 import SwiftUI
+import StrataKit
 
 /// Narrow bar shown while the sidebar is collapsed.
 struct CollapsedBar: View {
     static let width: CGFloat = 52
 
+    @Bindable var spaces: SpacesModel
     var onExpand: () -> Void
 
     var body: some View {
@@ -20,9 +22,15 @@ struct CollapsedBar: View {
             Image(systemName: "tray")
 
             Spacer(minLength: 0)
+
+            // Only the current space's icon; swiping or ⌃⌘←/→ changes it.
+            Image(systemName: spaces.project(for: spaces.current)?.symbol ?? "house")
+                .help(spaces.name(of: spaces.current))
+                .padding(.bottom, 14)
         }
         .foregroundStyle(.secondary)
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
+        .background(SwipeCatcher { spaces.handle($0) })
     }
 }

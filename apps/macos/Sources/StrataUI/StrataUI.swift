@@ -6,15 +6,17 @@ import StrataKit
 public struct RootView: View {
     @Bindable var model: AppModel
     @Bindable var sidebar: SidebarModel
+    @Bindable var spaces: SpacesModel
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    public init(model: AppModel, sidebar: SidebarModel) {
+    public init(model: AppModel, sidebar: SidebarModel, spaces: SpacesModel) {
         self.model = model
         self.sidebar = sidebar
+        self.spaces = spaces
     }
 
     public var body: some View {
-        MainWindow(model: model, sidebar: sidebar)
+        MainWindow(model: model, sidebar: sidebar, spaces: spaces)
             .onReceive(timer) { _ in model.refreshIfChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.refreshIfChanged()

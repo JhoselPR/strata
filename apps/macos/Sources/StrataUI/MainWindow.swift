@@ -5,6 +5,7 @@ import StrataKit
 struct MainWindow: View {
     @Bindable var model: AppModel
     @Bindable var sidebar: SidebarModel
+    @Bindable var spaces: SpacesModel
 
     /// Fixed for now; replaced by the space's colour later.
     private let background = Color(red: 0.90, green: 0.91, blue: 0.94)
@@ -18,9 +19,9 @@ struct MainWindow: View {
             HStack(spacing: 0) {
                 switch sidebar.mode {
                 case .pinned:
-                    Sidebar()
+                    Sidebar(spaces: spaces)
                 case .collapsed:
-                    CollapsedBar(onExpand: { sidebar.toggle() })
+                    CollapsedBar(spaces: spaces, onExpand: { sidebar.toggle() })
                         .onHover { inside in if inside { sidebar.hoverEntered() } }
                 }
                 WorkArea {
@@ -41,7 +42,7 @@ struct MainWindow: View {
             }
 
             if sidebar.isPeeking {
-                Sidebar()
+                Sidebar(spaces: spaces)
                     .background(background)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .shadow(color: .black.opacity(0.25), radius: 14, x: 2, y: 0)
