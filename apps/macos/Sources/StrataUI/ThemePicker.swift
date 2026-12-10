@@ -6,6 +6,7 @@ import StrataKit
 /// Popover to customise the current space: mode, colours, grain, intensity, background.
 struct ThemePicker: View {
     @Bindable var editor: ThemeEditor
+    @Environment(\.colorScheme) private var scheme
 
     enum BackgroundKind: Hashable { case none, color, image }
 
@@ -29,19 +30,18 @@ struct ThemePicker: View {
 
             section(L("Colors (1 to 3)")) {
                 HStack(spacing: 6) {
-                    ForEach(Array(editor.draft.colors.enumerated()), id: \.offset) { index, hex in
-                        Button { editor.removeColor(at: index) } label: {
-                            Circle().fill(Color(hex: hex) ?? .gray)
-                                .frame(width: 22, height: 22)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.25)))
-                        }
-                        .buttonStyle(.plain)
-                        .help(editor.draft.colors.count > 1 ? L("Remove \(hex)") : L("At least one color must remain"))
-                        .accessibilityLabel(L("Remove color \(hex)"))
+                    ForEach(Array(editor.colors.enumerated()), id: \.offset) { _, color in
+                        Circle().fill(Color(color.rgb(dark: scheme == .dark)))
+                            .frame(width: 22, height: 22)
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.25)))
                     }
                     Spacer()
+                    Button { editor.removeLast() } label: { Image(systemName: "minus") }
+                        .disabled(editor.colors.count <= 1)
+                    Button { editor.addHarmonized() } label: { Image(systemName: "plus") }
+                        .disabled(editor.colors.count >= ThemeEditor.maxColors)
                 }
-                swatchGrid { editor.addColor($0) }
+                hueRow { editor.rotate(toHue: $0) }
             }
 
             section(L("Grain")) {
@@ -72,7 +72,7 @@ struct ThemePicker: View {
                     Button(L("Change image…")) { chooseImage() }
                 }
                 if kind == .color {
-                    swatchGrid { editor.setBackgroundColor($0) }
+                    hueRow { editor.setBackgroundField(hue: $0, vividness: 0.4, committing: true) }
                 }
             }
         }
@@ -85,7 +85,10 @@ struct ThemePicker: View {
         switch new {
         case .none: editor.setBackgroundNone()
         case .color:
-            if kind != .color { editor.setBackgroundColor(editor.draft.colors.first ?? ThemeEditor.palette[0]) }
+            if kind != .color {
+                let p = editor.colors[0].fieldPosition
+                editor.setBackgroundField(hue: p.hue, vividness: p.vividness, committing: true)
+            }
         case .image: chooseImage()
         }
     }
@@ -108,17 +111,16 @@ struct ThemePicker: View {
         }
     }
 
-    private func swatchGrid(pick: @escaping (String) -> Void) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 6), spacing: 6) {
-            ForEach(ThemeEditor.palette, id: \.self) { hex in
-                Button { pick(hex) } label: {
-                    Circle().fill(Color(hex: hex) ?? .gray)
-                        .frame(width: 24, height: 24)
+    private func hueRow(pick: @escaping (Double) -> Void) -> some View {
+        HStack(spacing: 6) {
+            ForEach(ThemeEditor.quickHues, id: \.self) { hue in
+                Button { pick(hue) } label: {
+                    Circle().fill(Color(ThemeColor.field(hue: hue, vividness: 0.3).rgb(dark: scheme == .dark)))
+                        .frame(width: 22, height: 22)
                         .overlay(Circle().strokeBorder(Color.primary.opacity(0.2)))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(hex)
             }
         }
     }

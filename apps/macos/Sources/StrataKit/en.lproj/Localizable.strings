@@ -10,7 +10,6 @@
 "Archive" = "Archive";
 "Archived" = "Archived";
 "Archived projects" = "Archived projects";
-"At least one color must remain" = "At least one color must remain";
 "Auto" = "Auto";
 "Background" = "Background";
 "Backlog" = "Backlog";
@@ -86,8 +85,6 @@
 "Redo %@" = "Redo %@";
 "Reminder time" = "Reminder time";
 "Reminders" = "Reminders";
-"Remove %@" = "Remove %@";
-"Remove color %@" = "Remove color %@";
 "Rename" = "Rename";
 "Rename collection" = "Rename collection";
 "Rename project" = "Rename project";
@@ -160,7 +157,7 @@
 "error.task.phase_scope" = "phase %1$@ belongs to another scope";
 "error.task.same_scope" = "task is already in that scope";
 "error.task.start_after_due" = "start_date %1$@ is after due_date %2$@";
-"error.theme.color_invalid" = "theme color must be #RRGGBB or field:H,V: %1$@";
+"error.theme.color_invalid" = "theme color must be #RRGGBB, exact:#RRGGBB or field:H,V: %1$@";
 "error.theme.colors_count" = "theme needs 1 to 3 colors";
 "error.theme.range" = "%1$@ must be within 0..=1";
 "error.week.out_of_range" = "no full week around %1$@";

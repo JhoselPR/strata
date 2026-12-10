@@ -8,27 +8,105 @@ private func tempDir() -> URL {
 }
 
 @MainActor
-@Test func colors_between_one_and_three() throws {
+@Test func harmonized_add_and_limits() throws {
     let dir = tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }
     let app = try AppModel(dataDir: dir)
     let editor = ThemeEditor(app: app)
-    let first = editor.draft.colors[0]
-
-    editor.removeColor(at: 0)
-    #expect(editor.draft.colors == [first]) // at least one stays
-
-    editor.addColor("#E5534B")
-    editor.addColor("#e5534b") // repeated, ignoring case
-    editor.addColor("#2EAD7B")
-    editor.addColor("#F2B33D") // a fourth is ignored
+    editor.movePoint(0, to: (hue: 200, vividness: 0.3), committing: true)
+    let before = app.undoLabel
+    editor.removeLast() // at least one stays
+    #expect(app.undoLabel == before)
+    editor.addHarmonized()
+    editor.addHarmonized()
+    #expect(editor.draft.colors == ["field:200,0.30", "field:232,0.65", "field:168,0.65"])
+    editor.addHarmonized() // a fourth is ignored
     #expect(editor.draft.colors.count == 3)
-    #expect(editor.draft.colors == [first, "#E5534B", "#2EAD7B"])
     #expect(try app.store.theme(scope: nil).colors.count == 3)
-
-    editor.removeColor(at: 1)
-    #expect(editor.draft.colors == [first, "#2EAD7B"])
+    editor.removeLast()
+    #expect(editor.draft.colors == ["field:200,0.30", "field:232,0.65"])
     #expect(app.alert == nil)
+}
+
+@MainActor
+@Test func legacy_hex_reads_as_field() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    var theme = ThemeEditor.defaultTheme
+    theme.colors = ["#4A4E69"]
+    try app.store.setTheme(scope: nil, theme: theme)
+    let editor = ThemeEditor(app: app)
+    guard case .field = editor.colors.first else { Issue.record("not a field colour"); return }
+    let l = hslLightness(editor.colors[0].rgb(dark: false))
+    #expect(l >= 61.5 && l <= 84.5)
+}
+
+@MainActor
+@Test func rendering_in_another_scheme_writes_nothing() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let editor = ThemeEditor(app: app)
+    editor.setMode(.light)
+    let label = app.undoLabel
+    let stored = try app.store.theme(scope: nil)
+    _ = editor.rendered(dark: true)
+    _ = editor.rendered(dark: false)
+    app.reload()
+    #expect(app.undoLabel == label)
+    #expect(try app.store.theme(scope: nil) == stored)
+}
+
+@MainActor
+@Test func move_set_is_one_undo_step() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let editor = ThemeEditor(app: app)
+    editor.setMode(.dark)
+    let before = try app.store.theme(scope: nil)
+    for _ in 0..<3 { editor.moveSet(dHue: 0.4, dVividness: 0.05, committing: false) }
+    #expect(try app.store.theme(scope: nil) == before) // nothing written mid-gesture
+    editor.commitGesture()
+    #expect(app.undoLabel == "theme.set")
+    #expect(editor.draft.colors == ["field:233,0.70"]) // 232 + 1.2 rounds to 233; fractions kept mid-gesture
+    app.undo()
+    #expect(try app.store.theme(scope: nil) == before)
+}
+
+@MainActor
+@Test func move_set_keeps_exact() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    var theme = ThemeEditor.defaultTheme
+    theme.colors = ["field:200,0.3", "exact:#3FA7D6"]
+    try app.store.setTheme(scope: nil, theme: theme)
+    let editor = ThemeEditor(app: app)
+    editor.moveSet(dHue: 20, dVividness: 0, committing: true)
+    #expect(editor.draft.colors == ["field:220,0.30", "exact:#3FA7D6"])
+    editor.rotate(toHue: 10) // the main colour takes the hue; exact colours stay
+    #expect(editor.draft.colors == ["field:10,0.30", "exact:#3FA7D6"])
+    editor.movePoint(1, to: (hue: 40, vividness: 0.5), committing: true) // dragging an exact makes it a field colour
+    #expect(editor.draft.colors == ["field:10,0.30", "field:40,0.50"])
+}
+
+@MainActor
+@Test func set_exact_validates() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let editor = ThemeEditor(app: app)
+    let before = app.undoLabel
+    #expect(editor.setExact(0, hex: "zz") == false)
+    #expect(editor.setExact(0, hex: "#12345") == false)
+    #expect(app.undoLabel == before)
+    #expect(editor.setExact(0, hex: "3fa7d6") == true)
+    #expect(try app.store.theme(scope: nil).colors == ["exact:#3FA7D6"])
+    #expect(editor.colors == [.exact(hex: "#3FA7D6")])
+    #expect(editor.setExact(0, hex: "#abc") == true)
+    #expect(editor.draft.colors == ["exact:#AABBCC"])
 }
 
 @MainActor
@@ -104,16 +182,15 @@ private func tempDir() -> URL {
     editor.show(project)
     #expect(editor.draft.mode == .auto)
     editor.setMode(.light)
-    editor.setBackgroundColor("#112233")
+    editor.setBackgroundField(hue: 120, vividness: 0.4, committing: true)
 
     editor.show(.general)
     #expect(editor.draft.mode == .dark)
     #expect(editor.draft.background == .none)
     editor.show(project)
     #expect(editor.draft.mode == .light)
-    #expect(editor.draft.background == .color(hex: "#112233"))
-    #expect(ThemeEditor.palette.count == 24)
-    #expect(Set(ThemeEditor.palette).count == 24)
+    #expect(editor.draft.background == .color(hex: "field:120,0.40"))
+    #expect(editor.preview(of: .general).mode == .dark) // another space's theme, read only
 }
 
 @MainActor

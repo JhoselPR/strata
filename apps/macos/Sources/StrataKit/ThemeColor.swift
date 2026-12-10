@@ -33,7 +33,8 @@ public enum ThemeColor: Equatable, Sendable {
     /// `"#RRGGBB"`.
     case exact(hex: String)
 
-    /// Reads the stored form: `"#RRGGBB"`, `"#RGB"` or `"field:H,V"` (as the core validates it).
+    /// Reads the stored form (as the core validates it): `"field:H,V"`, `"exact:#RRGGBB"`,
+    /// or a bare `"#RRGGBB"` / `"#RGB"`, which reads as the field colour at its position (§5.10).
     public init?(stored: String) {
         if stored.hasPrefix("field:") {
             let parts = stored.dropFirst(6).split(separator: ",", omittingEmptySubsequences: false)
@@ -42,20 +43,23 @@ public enum ThemeColor: Equatable, Sendable {
                   parts[1].split(separator: ".").dropFirst().first.map({ $0.count <= 2 }) ?? true
             else { return nil }
             self = .field(hue: Double(h), vividness: v)
-        } else if let rgb = RGB(hex: stored) {
+        } else if stored.hasPrefix("exact:") {
+            guard let rgb = RGB(hex: String(stored.dropFirst(6))) else { return nil }
             self = .exact(hex: rgb.hex)
+        } else if let rgb = RGB(hex: stored) {
+            self = .legacy(hex: rgb.hex)
         } else {
             return nil
         }
     }
 
-    /// The form the core stores: `"field:220,0.30"` or `"#3FA7D6"`.
+    /// The form the core stores: `"field:220,0.30"` or `"exact:#3FA7D6"`.
     public var stored: String {
         switch self {
         case .field(let h, let v):
             return "field:\(Int(h.rounded()) % 360),\(String(format: "%.2f", min(1, max(0, v))))"
         case .exact(let hex):
-            return RGB(hex: hex)?.hex ?? hex
+            return "exact:" + (RGB(hex: hex)?.hex ?? hex)
         }
     }
 

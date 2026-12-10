@@ -10,7 +10,6 @@
 "Archive" = "Archivar";
 "Archived" = "Archivados";
 "Archived projects" = "Proyectos archivados";
-"At least one color must remain" = "Debe quedar al menos un color";
 "Auto" = "Auto";
 "Background" = "Fondo";
 "Backlog" = "Backlog";
@@ -86,8 +85,6 @@
 "Redo %@" = "Rehacer %@";
 "Reminder time" = "Hora del recordatorio";
 "Reminders" = "Recordatorios";
-"Remove %@" = "Quitar %@";
-"Remove color %@" = "Quitar color %@";
 "Rename" = "Renombrar";
 "Rename collection" = "Renombrar colección";
 "Rename project" = "Renombrar proyecto";
@@ -160,7 +157,7 @@
 "error.task.phase_scope" = "La fase %1$@ es de otro espacio";
 "error.task.same_scope" = "La tarea ya está en ese espacio";
 "error.task.start_after_due" = "La fecha de inicio %1$@ es posterior a la de fin %2$@";
-"error.theme.color_invalid" = "El color del tema debe ser #RRGGBB o field:H,V: %1$@";
+"error.theme.color_invalid" = "El color del tema debe ser #RRGGBB, exact:#RRGGBB o field:H,V: %1$@";
 "error.theme.colors_count" = "El tema necesita de 1 a 3 colores";
 "error.theme.range" = "%1$@ debe estar entre 0 y 1";
 "error.week.out_of_range" = "No hay una semana completa alrededor de %1$@";

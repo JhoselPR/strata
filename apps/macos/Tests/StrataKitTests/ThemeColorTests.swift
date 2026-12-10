@@ -8,8 +8,10 @@ func hslLightness(_ c: RGB) -> Double {
 
 @Test func stored_round_trip() {
     #expect(ThemeColor(stored: "field:220,0.3")?.stored == "field:220,0.30")
-    #expect(ThemeColor(stored: "#3fa7d6")?.stored == "#3FA7D6")
-    #expect(ThemeColor(stored: "#abc")?.stored == "#AABBCC")
+    #expect(ThemeColor(stored: "exact:#3fa7d6")?.stored == "exact:#3FA7D6")
+    #expect(ThemeColor(stored: "exact:#abc")?.stored == "exact:#AABBCC")
+    #expect(ThemeColor(stored: "#abc") == .legacy(hex: "#AABBCC")) // bare hex: field colour
+    #expect(ThemeColor(stored: "exact:3fa7d6") == nil)
     #expect(ThemeColor(stored: "field:400,0.2") == nil)
     #expect(ThemeColor(stored: "field:20,1.5") == nil)
     #expect(ThemeColor(stored: "blue") == nil)

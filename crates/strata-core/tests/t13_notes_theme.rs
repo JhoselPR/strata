@@ -390,3 +390,15 @@ fn collection_color_still_hex_only() {
     });
     assert!(matches!(r, Err(Error::Validation(_))));
 }
+
+#[test]
+fn theme_accepts_exact_colors() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let t = theme(&["exact:#3FA7D6", "field:220,0.3"]);
+    s.set_theme(Scope::General, t.clone()).unwrap();
+    assert_eq!(s.theme(Scope::General).unwrap(), t);
+    for bad in ["exact:3FA7D6", "exact:#GG0000", "exact:", "exact:#3FA7D6 "] {
+        assert!(s.set_theme(Scope::General, theme(&[bad])).is_err(), "{bad}");
+    }
+}

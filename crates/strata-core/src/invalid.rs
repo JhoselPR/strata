@@ -47,7 +47,7 @@ const TABLE: &[(&str, &str)] = &[
     ("phase.only_from_self", "only_from cannot include the phase itself"),
     ("phase.only_from_scope", "phase {0} belongs to another scope"),
     ("collection.delete_into_itself", "cannot move projects to the collection being deleted"),
-    ("theme.color_invalid", "theme color must be #RRGGBB or field:H,V: {0}"),
+    ("theme.color_invalid", "theme color must be #RRGGBB, exact:#RRGGBB or field:H,V: {0}"),
     ("theme.colors_count", "theme needs 1 to 3 colors"),
     ("theme.range", "{0} must be within 0..=1"),
     ("attachment.not_found", "attachment not found: {0}"),

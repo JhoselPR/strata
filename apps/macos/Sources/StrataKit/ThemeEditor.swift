@@ -9,27 +9,25 @@ import Observation
 @MainActor
 @Observable
 public final class ThemeEditor {
-    /// 24 preset colours (hex), in rows of 6.
-    public static let palette = [
-        "#E5534B", "#F07F3C", "#F2B33D", "#E9D24A", "#8BBF3F", "#2EAD7B",
-        "#2BA6A0", "#3FA7D6", "#5B7CFA", "#4A4E69", "#7A5BD6", "#9B6DDB",
-        "#D45D9E", "#F28DB2", "#C0392B", "#A0522D", "#6B8E23", "#1F6F5C",
-        "#1E3A5F", "#2C2C54", "#8A8F98", "#B8BCC4", "#3A3A3C", "#F2E6D0",
-    ]
     public static let maxColors = 3
     /// Image extensions accepted as a background, lowercase.
     public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "webp"]
 
     /// What the core returns for a space that never had a theme.
     public static let defaultTheme = ThemeRecord(
-        mode: .auto, colors: ["#4A4E69"], grain: 0.2, intensity: 0.5, background: .none
+        mode: .auto, colors: ["field:232,0.55"], grain: 0.2, intensity: 0.5, background: .none
     )
+    /// Quick colours: tapping one turns the set to that hue.
+    public static let quickHues: [Double] = [0, 22, 43, 108, 162, 198, 223, 270, 317]
+    static let fallbackColor = ThemeColor.field(hue: 232, vividness: 0.55)
 
     private let app: AppModel
     public private(set) var space: Space
     public private(set) var draft = ThemeEditor.defaultTheme
     /// True between the first uncommitted slider change and its commit.
     @ObservationIgnored private var gestureOpen = false
+    /// Unrounded colours while a drag is open, so small steps add up before they are stored.
+    private var live: [ThemeColor]?
 
     public init(app: AppModel, space: Space = .general) {
         self.app = app
@@ -42,6 +40,7 @@ public final class ThemeEditor {
     public func show(_ space: Space) {
         self.space = space
         gestureOpen = false
+        live = nil
         load()
     }
 
@@ -52,6 +51,22 @@ public final class ThemeEditor {
     }
 
     // MARK: - Reads
+
+    /// The theme's colours; bare hexes saved before field colours read as field colours.
+    public var colors: [ThemeColor] {
+        live ?? draft.colors.map { ThemeColor(stored: $0) ?? Self.fallbackColor }
+    }
+
+    /// The colours as drawn in `dark` or light, with the text that reads on them. Writes nothing.
+    public func rendered(dark: Bool) -> Legibility.Result {
+        Legibility.resolve(colors, intensity: Double(draft.intensity), dark: dark)
+    }
+
+    /// Another space's theme, read only (the neighbour shown during a space swipe).
+    public func preview(of space: Space) -> ThemeRecord {
+        if space == self.space { return draft }
+        return (try? app.store.theme(scope: space.scope)).map(Self.normalized) ?? Self.defaultTheme
+    }
 
     /// Keeps what is stored within what the editor can show and fix: 1 to 3 colours.
     static func normalized(_ theme: ThemeRecord) -> ThemeRecord {
@@ -68,6 +83,7 @@ public final class ThemeEditor {
     }
 
     private func load() {
+        live = nil
         do {
             draft = Self.normalized(try app.store.theme(scope: space.scope))
             app.clearLoadFailure(source: "theme")
@@ -86,22 +102,64 @@ public final class ThemeEditor {
         commit(theme)
     }
 
-    /// Adds a colour; ignores repeats (any case) and a fourth colour.
-    public func addColor(_ hex: String) {
-        guard draft.colors.count < Self.maxColors,
-              !draft.colors.contains(where: { $0.caseInsensitiveCompare(hex) == .orderedSame })
-        else { return }
-        var theme = draft
-        theme.colors.append(hex)
-        commit(theme)
+    /// Moves every field colour by the same amount, keeping the set's harmony; exact colours stay.
+    public func moveSet(dHue: Double, dVividness: Double, committing: Bool) {
+        setColors(colors.map { c in
+            guard case .field(let h, let v) = c else { return c }
+            return .field(hue: Self.wrap(h + dHue), vividness: min(1, max(0, v + dVividness)))
+        }, committing: committing)
     }
 
-    /// Removes a colour; the last one stays.
-    public func removeColor(at index: Int) {
-        guard draft.colors.count > 1, draft.colors.indices.contains(index) else { return }
+    /// Moves one colour to a point of the field; an exact colour becomes a field colour.
+    public func movePoint(_ index: Int, to point: (hue: Double, vividness: Double), committing: Bool) {
+        var cs = colors
+        guard cs.indices.contains(index) else { return }
+        cs[index] = .field(hue: Self.wrap(point.hue), vividness: min(1, max(0, point.vividness)))
+        setColors(cs, committing: committing)
+    }
+
+    /// Turns the set so the main colour takes `hue`; the others keep their distance.
+    public func rotate(toHue hue: Double) {
+        moveSet(dHue: hue - colors[0].fieldPosition.hue, dVividness: 0, committing: true)
+    }
+
+    /// Adds a colour that goes with the main one: its hue +32° (second) or −32° (third), softer.
+    public func addHarmonized() {
+        var cs = colors
+        guard cs.count < Self.maxColors else { return }
+        let main = cs[0].fieldPosition
+        let hue = main.hue + (cs.count == 1 ? 32 : -32)
+        cs.append(.field(hue: Self.wrap(hue), vividness: min(0.95, main.vividness + 0.35)))
+        setColors(cs, committing: true)
+    }
+
+    /// Removes the last colour; the main one stays.
+    public func removeLast() {
+        var cs = colors
+        guard cs.count > 1 else { return }
+        cs.removeLast()
+        setColors(cs, committing: true)
+    }
+
+    /// Uses a typed code as is: 3 or 6 hex digits, with or without `#`. Returns false and
+    /// writes nothing for anything else.
+    @discardableResult
+    public func setExact(_ index: Int, hex: String) -> Bool {
+        let code = hex.trimmingCharacters(in: .whitespaces)
+        guard let rgb = RGB(hex: code.hasPrefix("#") ? code : "#" + code), colors.indices.contains(index)
+        else { return false }
+        var cs = colors
+        cs[index] = .exact(hex: rgb.hex)
+        setColors(cs, committing: true)
+        return true
+    }
+
+    /// The work area's background colour, from the same field.
+    public func setBackgroundField(hue: Double, vividness: Double, committing: Bool) {
         var theme = draft
-        theme.colors.remove(at: index)
-        commit(theme)
+        theme.background = .color(hex: ThemeColor.field(hue: Self.wrap(hue), vividness: min(1, max(0, vividness))).stored)
+        guard theme != draft else { return }
+        slide(theme, committing: committing)
     }
 
     public func setGrain(_ value: Float, committing: Bool) {
@@ -123,17 +181,26 @@ public final class ThemeEditor {
         commit(draft)
     }
 
+    private func setColors(_ cs: [ThemeColor], committing: Bool) {
+        var theme = draft
+        theme.colors = cs.map(\.stored)
+        if committing {
+            commit(theme)
+        } else {
+            live = cs
+            slide(theme, committing: false)
+        }
+    }
+
+    static func wrap(_ hue: Double) -> Double {
+        let h = hue.truncatingRemainder(dividingBy: 360)
+        return h < 0 ? h + 360 : h
+    }
+
     public func setBackgroundNone() {
         guard draft.background != .none else { return }
         var theme = draft
         theme.background = .none
-        commit(theme)
-    }
-
-    public func setBackgroundColor(_ hex: String) {
-        var theme = draft
-        theme.background = .color(hex: hex)
-        guard theme != draft else { return }
         commit(theme)
     }
 
@@ -175,6 +242,7 @@ public final class ThemeEditor {
     private func commit(_ theme: ThemeRecord) {
         draft = theme
         gestureOpen = false
+        live = nil
         let scope = space.scope
         app.perform { try $0.setTheme(scope: scope, theme: theme) }
     }

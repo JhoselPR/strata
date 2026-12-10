@@ -6,6 +6,7 @@ import StrataKit
 /// Window backdrop: the theme's gradient over the system background, plus grain.
 struct ThemeBackground: View {
     let theme: ThemeRecord
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
@@ -26,7 +27,7 @@ struct ThemeBackground: View {
     }
 
     private var gradientColors: [Color] {
-        let colors = theme.colors.compactMap { Color(hex: $0) }
+        let colors = theme.colors.compactMap { ThemeColor(stored: $0).map { Color($0.rgb(dark: scheme == .dark)) } }
         switch colors.count {
         case 0: return [.clear, .clear]
         case 1: return [colors[0], colors[0]]
@@ -38,6 +39,7 @@ struct ThemeBackground: View {
 /// Fill of the work card: nothing, a colour, or an image under a material veil.
 struct WorkBackground: View {
     let background: BackgroundRecord
+    @Environment(\.colorScheme) private var scheme
     /// Absolute path of the image, when the background is one.
     let imagePath: String?
 
@@ -45,8 +47,9 @@ struct WorkBackground: View {
         switch background {
         case .none:
             Color(nsColor: .windowBackgroundColor)
-        case .color(let hex):
-            Color(hex: hex) ?? Color(nsColor: .windowBackgroundColor)
+        case .color(let stored):
+            ThemeColor(stored: stored).map { Color($0.rgb(dark: scheme == .dark)) }
+                ?? Color(nsColor: .windowBackgroundColor)
         case .image:
             ImageBackground(path: imagePath)
         }
@@ -92,5 +95,12 @@ private struct ImageBackground: View {
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+extension Color {
+    /// A colour from 0...255 components, in sRGB.
+    init(_ rgb: RGB) {
+        self.init(.sRGB, red: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255)
     }
 }

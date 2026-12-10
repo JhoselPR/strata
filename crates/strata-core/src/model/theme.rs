@@ -53,10 +53,16 @@ impl Default for Theme {
     }
 }
 
-/// A theme color is an exact `#RRGGBB` or a color-field position `field:<H>,<V>`:
-/// hue `H` an integer in `0..=359`, vividness `V` in `0..=1` with at most two
-/// decimals. A field color is drawn by each app for the mode it shows.
+/// A theme color is a color-field position `field:<H>,<V>` (hue `H` an integer in
+/// `0..=359`, vividness `V` in `0..=1` with at most two decimals), an exact
+/// `exact:#RRGGBB`, or a bare `#RRGGBB`. Apps draw field colors, and bare hexes read
+/// as field colors, for the mode they show; an exact color stays the same in every mode.
 pub fn validate_theme_color(color: &str) -> Result<()> {
+    if let Some(hex) = color.strip_prefix("exact:") {
+        // An exact colour keeps its hex in every mode; a bare hex is read as a field colour.
+        return validate_color(hex)
+            .map_err(|_| crate::invalid::invalid("theme.color_invalid", [color]));
+    }
     let Some(rest) = color.strip_prefix("field:") else {
         return validate_color(color);
     };
