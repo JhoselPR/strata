@@ -1,13 +1,15 @@
 import SwiftUI
 import StrataKit
 
-/// Narrow bar shown while the sidebar is collapsed.
+/// Narrow bar shown while the sidebar is collapsed: the current space's views as icons, on the
+/// gradient. The floating sidebar (pointer at the edge) is the one that looks like a panel.
 struct CollapsedBar: View {
     static let width: CGFloat = 52
 
     @Bindable var model: AppModel
     @Bindable var spaces: SpacesModel
     var onExpand: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 14) {
@@ -21,6 +23,9 @@ struct CollapsedBar: View {
                     Image(systemName: view.symbol)
                         .foregroundStyle(view == selected ? Color.primary : Color.secondary)
                         .frame(width: 28, height: 28)
+                        // The current view: the same fill as the sidebar's selected row.
+                        .background(view == selected ? Color.white.opacity(scheme == .light ? 0.55 : 0.20) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .contentShape(Rectangle())
                         .hoverHighlight(cornerRadius: 7, isActive: view == selected)
                 }
@@ -39,11 +44,10 @@ struct CollapsedBar: View {
                 .padding(.bottom, 14)
         }
         .foregroundStyle(.secondary)
-        .frame(width: Self.width - 8)
+        // Straight on the window's gradient, like a narrow strip of the sidebar: no card.
+        .frame(width: Self.width)
         .frame(maxHeight: .infinity)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.vertical, 8)
-        .padding(.leading, 8)
+        .ignoresSafeArea(.container, edges: .top)
         .background(SwipeCatcher(makePager: { SidebarRail<EmptyView>.pager(for: spaces) }, onStep: { spaces.handle($0) }))
     }
 }
