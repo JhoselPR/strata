@@ -25,3 +25,23 @@ import Testing
     model.hoverExited()
     #expect(!model.isPeeking)
 }
+
+@MainActor
+@Test func peek_stays_while_held() {
+    let model = SidebarModel()
+    model.toggle()
+    model.hoverEntered()
+    model.holdPeek(true)
+    model.hoverExited() // e.g. the pointer moved into a popover
+    #expect(model.isPeeking)
+    model.holdPeek(false) // released after the pointer already left
+    #expect(!model.isPeeking)
+
+    // Released while the pointer is still over the sidebar: the peek stays.
+    model.hoverEntered()
+    model.holdPeek(true)
+    model.holdPeek(false)
+    #expect(model.isPeeking)
+    model.hoverExited()
+    #expect(!model.isPeeking)
+}

@@ -11,6 +11,10 @@ enum SidebarMetrics {
 /// Full sidebar: header, views, the space's own content and the space selector slot.
 struct Sidebar<Views: View, Content: View>: View {
     @Bindable var spaces: SpacesModel
+    @Bindable var theme: ThemeEditor
+    /// Told when the theme popover opens or closes (the peeked sidebar must stay open meanwhile).
+    var onPickerChange: (Bool) -> Void = { _ in }
+    @State private var pickerOpen = false
     @ViewBuilder var views: Views
     @ViewBuilder var content: Content
 
@@ -24,8 +28,22 @@ struct Sidebar<Views: View, Content: View>: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Text(spaces.name(of: spaces.current))
-                        .font(.headline)
+                    Button { pickerOpen.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Text(spaces.name(of: spaces.current))
+                                .font(.headline)
+                            Image(systemName: "paintpalette")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Personalizar este espacio")
+                    .popover(isPresented: $pickerOpen, arrowEdge: .trailing) {
+                        ThemePicker(editor: theme)
+                    }
+                    .onChange(of: pickerOpen) { _, open in onPickerChange(open) }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, SidebarMetrics.topInset)

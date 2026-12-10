@@ -8,6 +8,7 @@ public struct RootView: View {
     @Bindable var sidebar: SidebarModel
     @Bindable var spaces: SpacesModel
     let collections: CollectionsModel
+    @State private var theme: ThemeEditor
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     public init(model: AppModel, sidebar: SidebarModel, spaces: SpacesModel, collections: CollectionsModel) {
@@ -15,10 +16,11 @@ public struct RootView: View {
         self.sidebar = sidebar
         self.spaces = spaces
         self.collections = collections
+        _theme = State(initialValue: ThemeEditor(app: model))
     }
 
     public var body: some View {
-        MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections)
+        MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme)
             .onReceive(timer) { _ in model.refreshIfChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.refreshIfChanged()
