@@ -7,16 +7,18 @@ public struct RootView: View {
     @Bindable var model: AppModel
     @Bindable var sidebar: SidebarModel
     @Bindable var spaces: SpacesModel
+    let collections: CollectionsModel
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    public init(model: AppModel, sidebar: SidebarModel, spaces: SpacesModel) {
+    public init(model: AppModel, sidebar: SidebarModel, spaces: SpacesModel, collections: CollectionsModel) {
         self.model = model
         self.sidebar = sidebar
         self.spaces = spaces
+        self.collections = collections
     }
 
     public var body: some View {
-        MainWindow(model: model, sidebar: sidebar, spaces: spaces)
+        MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections)
             .onReceive(timer) { _ in model.refreshIfChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.refreshIfChanged()

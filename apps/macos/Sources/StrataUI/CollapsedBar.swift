@@ -15,7 +15,7 @@ struct CollapsedBar: View {
             }
             .buttonStyle(.plain)
             .help("Mostrar barra lateral")
-            .padding(.top, Sidebar.topInset)
+            .padding(.top, SidebarMetrics.topInset)
 
             Image(systemName: "sun.max")
             Image(systemName: "calendar")

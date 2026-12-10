@@ -80,11 +80,25 @@ public final class AppModel {
         reload()
     }
 
+    /// Runs a write and reloads; a failure becomes an alert.
     public func perform(_ action: (StrataStore) throws -> Void) {
+        run(action) { alert = AppAlert(title: "No se pudo completar", message: ErrorText.message($0)) }
+    }
+
+    /// Runs a write and reloads like `perform`, but hands the error back instead of
+    /// alerting, so a form can show it next to the field it concerns.
+    @discardableResult
+    public func attempt(_ action: (StrataStore) throws -> Void) -> Error? {
+        var failure: Error?
+        run(action) { failure = $0 }
+        return failure
+    }
+
+    private func run(_ action: (StrataStore) throws -> Void, onError: (Error) -> Void) {
         do {
             try action(store)
         } catch {
-            alert = AppAlert(title: "No se pudo completar", message: ErrorText.message(error))
+            onError(error)
         }
         reload()
     }
