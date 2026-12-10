@@ -41,6 +41,6 @@ struct CollapsedBar: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.vertical, 8)
         .padding(.leading, 8)
-        .background(SwipeCatcher { spaces.handle($0) })
+        .background(SwipeCatcher(makePager: { SidebarRail<EmptyView>.pager(for: spaces) }, onStep: { spaces.handle($0) }))
     }
 }

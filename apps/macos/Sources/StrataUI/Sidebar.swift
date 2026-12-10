@@ -10,8 +10,9 @@ enum SidebarMetrics {
     static let titleBarHeight: CGFloat = 32
 }
 
-/// Full sidebar: header, views, the space's own content and the space selector slot.
-struct Sidebar<Views: View, Content: View>: View {
+/// Full sidebar: header, the space's page (title, views, own content) on a rail, and the
+/// space selector.
+struct Sidebar<Page: View>: View {
     @Bindable var spaces: SpacesModel
     @Bindable var theme: ThemeEditor
     /// The mode on screen (the picker draws the field for it, whatever the sidebar's scheme).
@@ -24,8 +25,8 @@ struct Sidebar<Views: View, Content: View>: View {
     /// Told when the theme popover opens or closes (the peeked sidebar must stay open meanwhile).
     var onPickerChange: (Bool) -> Void = { _ in }
     @State private var pickerOpen = false
-    @ViewBuilder var views: Views
-    @ViewBuilder var content: Content
+    /// A space's views and own content (collection tree in General), below its title.
+    @ViewBuilder var page: (Space) -> Page
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -43,23 +44,38 @@ struct Sidebar<Views: View, Content: View>: View {
                 }
                 .padding(.horizontal, 10)
 
-                VStack(alignment: .leading, spacing: 1) {
-                    // Same order as the work area's breadcrumb: collection, then project.
-                    if let collection = spaces.collectionName(of: spaces.current) {
-                        Text(collection)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                SidebarRail(spaces: spaces) { space, isCurrent in
+                    VStack(alignment: .leading, spacing: 0) {
+                        title(of: space, isCurrent: isCurrent)
+                        page(space)
                     }
-                    Button { pickerOpen.toggle() } label: {
-                        HStack(spacing: 4) {
-                            Text(spaces.name(of: spaces.current))
-                                .font(.headline)
-                            Image(systemName: "paintpalette")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
+                }
+            }
+            // Swipes are caught above the selector only, so its own row can scroll.
+            .background(SwipeCatcher(makePager: { SidebarRail<EmptyView>.pager(for: spaces) },
+                                     onProgress: { spaces.pageProgress = $0 },
+                                     onEnd: { SidebarRail<EmptyView>.finish($0, spaces: spaces) }))
+
+            SpaceSelector(spaces: spaces, onNewProject: onNewProject, onChangeIcon: onChangeIcon,
+                          onCustomize: { pickerOpen = true }, onArchive: onArchive)
+        }
+        .frame(width: SidebarMetrics.width)
+        .frame(maxHeight: .infinity)
+        // Up into the title bar, so the toggle sits on the traffic lights' row.
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    @ViewBuilder
+    private func title(of space: Space, isCurrent: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // Same order as the work area's breadcrumb: collection, then project.
+            if let collection = spaces.collectionName(of: space) {
+                Text(collection)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if isCurrent {
+                Button { pickerOpen.toggle() } label: { name(of: space) }
                     .buttonStyle(.plain)
                     .help(L("Customize this space"))
                     .popover(isPresented: $pickerOpen, arrowEdge: .trailing) {
@@ -69,30 +85,23 @@ struct Sidebar<Views: View, Content: View>: View {
                     .onChange(of: pickerOpen) { _, open in onPickerChange(open) }
                     // The view can go away with the popover open; release the peek hold.
                     .onDisappear { if pickerOpen { onPickerChange(false) } }
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-
-                views
-                    .padding(.horizontal, 6)
-
-                // The space's own content (collection tree in General). The clear
-                // layer keeps the zone filling the height even when it is empty.
-                ZStack(alignment: .top) {
-                    Color.clear
-                    content
-                }
+            } else {
+                name(of: space)
             }
-            // Swipes are caught above the selector only, so its own row can scroll.
-            .background(SwipeCatcher { spaces.handle($0) })
-
-            SpaceSelector(spaces: spaces, onNewProject: onNewProject, onChangeIcon: onChangeIcon,
-                          onCustomize: { pickerOpen = true }, onArchive: onArchive)
         }
-        .frame(width: SidebarMetrics.width)
-        .frame(maxHeight: .infinity)
-        // Up into the title bar, so the toggle sits on the traffic lights' row.
-        .ignoresSafeArea(.container, edges: .top)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+    }
+
+    private func name(of space: Space) -> some View {
+        HStack(spacing: 4) {
+            Text(spaces.name(of: space))
+                .font(.headline)
+            Image(systemName: "paintpalette")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
     }
 }

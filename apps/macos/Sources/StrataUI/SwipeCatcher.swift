@@ -2,22 +2,31 @@ import SwiftUI
 import AppKit
 import StrataKit
 
-/// Turns horizontal two-finger swipes over its area into space steps.
+/// Feeds horizontal two-finger swipes over its area to a `SpacePager`: the progress while the
+/// fingers move, and a space step (or none) when they lift.
 ///
 /// It reads scroll events through a local monitor, before any view gets them:
 /// a scroll view inside the area (General's collection tree) would otherwise take
 /// them, and a background view never sees what a view above it handles.
 /// Vertical scrolling and plain mouse wheels go on untouched.
 struct SwipeCatcher: NSViewRepresentable {
-    var onStep: (SwipeStep) -> Void
+    /// A fresh pager for each gesture (width and which neighbours exist right now).
+    var makePager: () -> SpacePager = { SpacePager(width: 260, canPrevious: true, canNext: true) }
+    var onProgress: (CGFloat) -> Void = { _ in }
+    /// Where the gesture landed; without it, progress goes back to 0 and a step is reported.
+    var onEnd: ((SwipeStep?) -> Void)? = nil
+    var onStep: (SwipeStep) -> Void = { _ in }
 
     func makeNSView(context: Context) -> CatcherView {
         let view = CatcherView()
-        view.onStep = onStep
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: CatcherView, context: Context) {
+        view.makePager = makePager
+        view.onProgress = onProgress
+        view.onEnd = onEnd
         view.onStep = onStep
     }
 
@@ -27,7 +36,13 @@ struct SwipeCatcher: NSViewRepresentable {
 
     final class CatcherView: NSView {
         var onStep: (SwipeStep) -> Void = { _ in }
-        private var accumulator = SwipeAccumulator()
+        var onProgress: (CGFloat) -> Void = { _ in }
+        var onEnd: ((SwipeStep?) -> Void)?
+        var makePager: () -> SpacePager = { SpacePager(width: 260, canPrevious: true, canNext: true) }
+        private var pager: SpacePager?
+        /// Last horizontal speed seen, pt/s, for a flick at the end.
+        private var velocityX: CGFloat = 0
+        private var lastTime: TimeInterval?
         private var monitor: Any?
 
         /// Timestamp of the last event a catcher took: the peeked sidebar lies over
@@ -63,12 +78,44 @@ struct SwipeCatcher: NSViewRepresentable {
             guard !isHiddenOrHasHiddenAncestor, sample.timestamp != Self.lastTaken,
                   visibleRect.contains(convert(sample.locationInWindow, from: nil)) else { return false }
             Self.lastTaken = sample.timestamp
-            if let step = accumulator.feed(deltaX: sample.deltaX, deltaY: sample.deltaY, phase: sample.phase) {
-                onStep(step)
+            switch sample.phase {
+            case .began:
+                pager = makePager()
+                pager?.begin()
+                velocityX = 0
+                lastTime = sample.timestamp
+                feed(sample)
+            case .changed:
+                if pager == nil { pager = makePager(); pager?.begin() }
+                feed(sample)
+            case .ended:
+                if var p = pager {
+                    let step = p.end(velocityX: velocityX)
+                    pager = nil
+                    if let onEnd {
+                        onEnd(step)
+                    } else {
+                        onProgress(0)
+                        if let step { onStep(step) }
+                    }
+                }
+            case .momentum:
+                break
             }
             // Vertical scrolling and momentum carry on to the views underneath.
             let vertical = abs(sample.deltaY) >= abs(sample.deltaX)
             return !(vertical || sample.phase == .momentum)
+        }
+
+        private func feed(_ sample: ScrollSample) {
+            guard var p = pager else { return }
+            p.drag(deltaX: sample.deltaX, deltaY: sample.deltaY)
+            if let last = lastTime, sample.timestamp > last, sample.deltaX != 0 {
+                velocityX = sample.deltaX / CGFloat(sample.timestamp - last)
+            }
+            lastTime = sample.timestamp
+            pager = p
+            onProgress(p.progress)
         }
     }
 }

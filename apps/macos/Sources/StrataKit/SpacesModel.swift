@@ -1,3 +1,4 @@
+import CoreGraphics
 import Observation
 
 /// The spaces available (General plus one per active project) and which one is current.
@@ -15,6 +16,18 @@ public final class SpacesModel {
 
     private func normalize() {
         if !ordered.contains(current) { current = .general }
+    }
+
+    /// How far the sidebar is dragged toward a neighbour (`SpacePager.progress`), for the
+    /// window's gradient; 0 when no drag is going on.
+    public var pageProgress: CGFloat = 0
+
+    /// The space a step would land on, or nil at either end.
+    public func neighbor(_ step: SwipeStep) -> Space? {
+        let spaces = ordered
+        guard let i = spaces.firstIndex(of: current) else { return nil }
+        let j = step == .next ? i + 1 : i - 1
+        return spaces.indices.contains(j) ? spaces[j] : nil
     }
 
     public var canSelectPrevious: Bool { ordered.first != current }

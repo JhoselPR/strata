@@ -5,10 +5,12 @@ import StrataKit
 struct SpaceViewsList: View {
     @Bindable var model: AppModel
     @Bindable var spaces: SpacesModel
+    /// The space whose views to list (a neighbour during a swipe); the current one by default.
+    var space: Space? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let space = spaces.current
+        let space = self.space ?? spaces.current
         let selected = model.currentView(for: space)
         let shortcuts = SpaceView.shortcutViews(for: space)
         VStack(alignment: .leading, spacing: 2) {

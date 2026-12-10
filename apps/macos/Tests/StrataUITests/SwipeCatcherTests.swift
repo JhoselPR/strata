@@ -31,10 +31,26 @@ struct SwipeCatcherTests {
 
     @Test func horizontal_swipe_steps_once_and_is_consumed() {
         var steps: [SwipeStep] = []
+        var progress: [CGFloat] = []
         catcher.onStep = { steps.append($0) }
+        catcher.onProgress = { progress.append($0) }
         let consumed = gesture(dx: -150).map { catcher.take($0) }
-        #expect(steps == [.next])
+        #expect(steps == [.next]) // once, when the fingers lift
         #expect(consumed[1] && consumed[2])
+        #expect(progress.contains { $0 < -0.5 }) // the sidebar followed the fingers
+        #expect(progress.last == 0)
+    }
+
+    @Test func a_short_swipe_goes_back() {
+        var steps: [SwipeStep] = []
+        catcher.onStep = { steps.append($0) }
+        // Slow: one sample per second, so it is not a flick.
+        let samples = [(SwipePhase.began, 0.0), (.changed, -20.0), (.changed, -20.0), (.ended, 0.0)].map { phase, dx in
+            Self.clock += 1
+            return ScrollSample(location: NSPoint(x: 100, y: 200), phase: phase, deltaX: dx, deltaY: 0, timestamp: Self.clock)
+        }
+        for sample in samples { _ = catcher.take(sample) }
+        #expect(steps.isEmpty)
     }
 
     @Test func vertical_scroll_passes_on_and_never_steps() {

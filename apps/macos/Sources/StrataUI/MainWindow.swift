@@ -19,6 +19,11 @@ struct MainWindow: View {
     var body: some View {
         ZStack(alignment: .leading) {
             ThemeBackground(theme: theme.draft)
+            // During a space swipe the neighbour's gradient fades in as it slides over.
+            if let neighbor = swipeNeighbor {
+                ThemeBackground(theme: theme.preview(of: neighbor))
+                    .opacity(Double(abs(spaces.pageProgress)))
+            }
 
             HStack(spacing: 0) {
                 switch sidebar.mode {
@@ -75,6 +80,12 @@ struct MainWindow: View {
         .sheet(item: $sheet) { GeneralSheetView(sheet: $0, model: collections) }
     }
 
+    /// The space a swipe in progress is pulling in, if any.
+    private var swipeNeighbor: Space? {
+        let p = spaces.pageProgress
+        return p < 0 ? spaces.neighbor(.next) : p > 0 ? spaces.neighbor(.previous) : nil
+    }
+
     /// nil follows the system (Auto).
     private var colorScheme: ColorScheme? {
         switch theme.draft.mode {
@@ -95,11 +106,17 @@ struct MainWindow: View {
                 onNewProject: { sheet = .newProject(collectionId: nil) },
                 onChangeIcon: { sheet = .projectSymbol($0) },
                 onArchive: { collections.archiveProject(id: $0.id) },
-                onPickerChange: { sidebar.holdPeek($0) }) {
-            SpaceViewsList(model: model, spaces: spaces)
-        } content: {
-            if spaces.current == .general {
-                CollectionTree(model: collections, spaces: spaces, sheet: $sheet)
+                onPickerChange: { sidebar.holdPeek($0) }) { space in
+            VStack(alignment: .leading, spacing: 0) {
+                SpaceViewsList(model: model, spaces: spaces, space: space)
+                    .padding(.horizontal, 6)
+                // The space's own content. The clear layer keeps the zone filling the height.
+                ZStack(alignment: .top) {
+                    Color.clear
+                    if space == .general {
+                        CollectionTree(model: collections, spaces: spaces, sheet: $sheet)
+                    }
+                }
             }
         }
         .environment(\.colorScheme, sidebarScheme)
