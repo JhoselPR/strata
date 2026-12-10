@@ -2,6 +2,7 @@
 "%@ · %@ this week" = "%@ · %@ this week";
 "%lld days before" = "%lld days before";
 "%lld due" = "%lld due";
+"%lld of %lld done" = "%lld of %lld done";
 "%lld open" = "%lld open";
 "1 day before" = "1 day before";
 "1 due" = "1 due";
@@ -84,6 +85,7 @@
 "Notes" = "Notes";
 "On the due date" = "On the due date";
 "Open" = "Open";
+"Open space" = "Open space";
 "Open the macOS color picker" = "Open the macOS color picker";
 "Pin" = "Pin";
 "Pinned" = "Pinned";

@@ -13,6 +13,8 @@ public struct ProjectHeaderModel: Equatable {
     public let shortDescription: String
     public let links: [HeaderLink]
     public let summaryLine: String
+    /// Done tasks out of all of them ("1 of 4 done"), for Home's project summary.
+    public let progressLine: String
     /// The one-line header's summary: open tasks and those due this week, without the next task.
     public var compactSummary: String { summaryLine }
     /// "CX-4 Title", or nil when nothing is pending.
@@ -41,6 +43,7 @@ public struct ProjectHeaderModel: Equatable {
         summaryLine = L("\(opens) · \(dues) this week", bundle: bundle)
         nextTask = s.nextTask.map { "\($0.displayId) \($0.title)" }
         progress = s.total == 0 ? 0 : Double(s.done) / Double(s.total)
+        progressLine = L("\(Int(s.done)) of \(Int(s.total)) done", bundle: bundle)
     }
 
     /// First non-empty line without `#` marks, cut to 140 characters.

@@ -28,7 +28,7 @@ ES = {
 "Connect Claude to your tasks: the MCP server uses the same data as the app.":"Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.",
 "Bundle the app with scripts/bundle-app.sh to get the server's path":"Empaqueta la app con scripts/bundle-app.sh para obtener la ruta del servidor","Copy":"Copiar",
 "Collections":"Colecciones","New collection…":"Nueva colección…","New project…":"Nuevo proyecto…","New collection or project":"Nueva colección o proyecto","Rename…":"Renombrar…",
-"Color…":"Color…","Project details":"Detalles del proyecto","Change icon…":"Cambiar icono…","Customize…":"Personalizar…","Icon of “%@”":"Icono de «%@»","Delete…":"Eliminar…","Open":"Abrir","Unpin":"Desfijar","Pin":"Fijar","Move to collection":"Mover a colección","Archive":"Archivar",
+"Color…":"Color…","Project details":"Detalles del proyecto","Change icon…":"Cambiar icono…","%lld of %lld done":"%1$lld de %2$lld hechas","Open space":"Abrir espacio","Customize…":"Personalizar…","Icon of “%@”":"Icono de «%@»","Delete…":"Eliminar…","Open":"Abrir","Unpin":"Desfijar","Pin":"Fijar","Move to collection":"Mover a colección","Archive":"Archivar",
 "Collapse":"Contraer","Expand":"Expandir","Delete “%@”":"Eliminar «%@»",
 "This collection has projects and there's no other collection to move them to. Create another collection first.":"Esta colección tiene proyectos y no hay otra a la que moverlos. Crea antes otra colección.",
 "It has 1 project. Choose the collection to move it to.":"Tiene 1 proyecto. Elige a qué colección moverlo.",

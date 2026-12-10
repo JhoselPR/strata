@@ -2,6 +2,7 @@
 "%@ · %@ this week" = "%@ · %@ esta semana";
 "%lld days before" = "%lld días antes";
 "%lld due" = "%lld vencen";
+"%lld of %lld done" = "%1$lld de %2$lld hechas";
 "%lld open" = "%lld abiertas";
 "1 day before" = "1 día antes";
 "1 due" = "1 vence";
@@ -84,6 +85,7 @@
 "Notes" = "Notas";
 "On the due date" = "El día de fin";
 "Open" = "Abrir";
+"Open space" = "Abrir espacio";
 "Open the macOS color picker" = "Abrir el selector de color de macOS";
 "Pin" = "Fijar";
 "Pinned" = "Fijadas";

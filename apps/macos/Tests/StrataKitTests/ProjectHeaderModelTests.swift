@@ -143,3 +143,11 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     let spanish = ProjectHeaderModel(project: record(), collectionName: "Casa", summary: summary, bundle: es)
     #expect(spanish.compactSummary == "3 abiertas · 1 vence esta semana")
 }
+
+@Test func progress_line_counts_done_tasks() throws {
+    let en = try #require(Strings.bundle(for: "en"))
+    let es = try #require(Strings.bundle(for: "es"))
+    let summary = SummaryRecord(open: 3, dueThisWeek: 1, nextTask: nil, done: 1, total: 4)
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: summary, bundle: en).progressLine == "1 of 4 done")
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: summary, bundle: es).progressLine == "1 de 4 hechas")
+}

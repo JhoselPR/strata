@@ -65,7 +65,9 @@ struct CollectionTree: View {
                             ForEach(projects, id: \.id) { project in
                                 ProjectRow(
                                     project: project,
-                                    isCurrent: spaces.current == .project(id: project.id),
+                                    isCurrent: spaces.homeProject == project.id
+                                        || (spaces.homeProject == nil && spaces.current == .project(id: project.id)),
+                                    onSelect: { spaces.showInHome(project.id) },
                                     onOpen: { spaces.select(.project(id: project.id)) },
                                     onDrop: { drop($0, on: collection.id, at: index) }
                                 )
@@ -189,6 +191,9 @@ private struct CollectionRow: View {
 private struct ProjectRow: View {
     let project: ProjectRecord
     let isCurrent: Bool
+    /// A single click: the project's summary in Home.
+    let onSelect: () -> Void
+    /// A double click: into the project's space.
     let onOpen: () -> Void
     let onDrop: ([TreeItem]) -> Bool
 
@@ -220,7 +225,9 @@ private struct ProjectRow: View {
         )
         .hoverHighlight(cornerRadius: 6, isActive: isCurrent || isTargeted)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
+        // The single click answers at once; a double click then opens the space.
+        .onTapGesture(count: 2, perform: onOpen)
+        .simultaneousGesture(TapGesture().onEnded(onSelect))
         .draggable(TreeItem(kind: .project, id: project.id)) {
             Label(project.name, systemImage: SpaceSymbol.name(project.symbol))
         }

@@ -26,7 +26,20 @@ public final class SpacesModel {
 
     private func normalize() {
         if !ordered.contains(current) { current = .general }
+        if let id = homeProject, !app.projects.contains(where: { $0.id == id }) { homeProject = nil }
     }
+
+    /// The project whose summary General's card shows (a single click in Home's tree);
+    /// nil shows General's view.
+    public private(set) var homeProject: String?
+
+    /// Shows a project's summary in Home. Ignores projects that are not active.
+    public func showInHome(_ projectId: String) {
+        guard app.projects.contains(where: { $0.id == projectId }) else { return }
+        homeProject = projectId
+    }
+
+    public func closeHomeSummary() { homeProject = nil }
 
     /// How far the sidebar is dragged toward a neighbour (`SpacePager.progress`), for the
     /// window's gradient; 0 when no drag is going on.
@@ -53,7 +66,10 @@ public final class SpacesModel {
     /// Ignores spaces that do not exist.
     public func select(_ space: Space) {
         settle()
-        if ordered.contains(space) { current = space }
+        guard ordered.contains(space) else { return }
+        // Choosing a space (Home included) leaves Home's summary behind.
+        homeProject = nil
+        current = space
     }
 
     public func selectNext() { settle(); move(by: 1) }

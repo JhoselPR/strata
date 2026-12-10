@@ -128,3 +128,68 @@ private func seed(_ app: AppModel) throws -> [String] {
     #expect(spaces.current == spaces.ordered[1])
     #expect(shown == [spaces.ordered[1]])
 }
+
+// MARK: - Project summary in Home (round 2)
+
+@MainActor
+@Test func single_click_shows_summary_in_home() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome(ids[0])
+    #expect(spaces.homeProject == ids[0])
+    #expect(spaces.current == .general)
+}
+
+@MainActor
+@Test func opening_from_home_clears_the_summary() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome(ids[0])
+    spaces.select(.project(id: ids[0]))
+    #expect(spaces.current == .project(id: ids[0]))
+    #expect(spaces.homeProject == nil)
+    spaces.select(.general)
+    #expect(spaces.homeProject == nil)
+}
+
+@MainActor
+@Test func summary_clears_when_project_goes_away() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome(ids[1])
+    app.perform { _ = try $0.archiveProject(id: ids[1]) }
+    app.reload()
+    #expect(spaces.homeProject == nil)
+}
+
+@MainActor
+@Test func choosing_a_general_view_closes_the_summary() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome(ids[0])
+    spaces.closeHomeSummary()
+    #expect(spaces.homeProject == nil)
+}
+
+@MainActor
+@Test func unknown_project_is_ignored() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    _ = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome("nope")
+    #expect(spaces.homeProject == nil)
+}

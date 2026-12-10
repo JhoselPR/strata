@@ -28,6 +28,10 @@ enum GeneralSheet: Identifiable {
 struct GeneralWorkArea: View {
     let model: CollectionsModel
     let view: SpaceView
+    /// The project picked in Home's tree, shown as a summary instead of the view.
+    var summary: ProjectRecord? = nil
+    var app: AppModel? = nil
+    var onOpenSummary: () -> Void = {}
     @Binding var sheet: GeneralSheet?
     @Environment(\.titleBarLeading) private var titleBarLeading
 
@@ -38,7 +42,7 @@ struct GeneralWorkArea: View {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     Image(systemName: "house").foregroundStyle(.secondary)
-                    Text(verbatim: "\(L("General")) › \(view.title)").font(.headline).lineLimit(1)
+                    Text(verbatim: "\(L("General")) › \(summary?.name ?? view.title)").font(.headline).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
@@ -47,16 +51,19 @@ struct GeneralWorkArea: View {
                 .padding(.bottom, 8)
                 Divider()
                 Group {
-                    if view == .archived {
+                    if let summary, let app {
+                        ProjectSummaryCard(model: app, project: summary, onOpen: onOpenSummary)
+                    } else if view == .archived {
                         ArchivedView(model: model)
                     } else {
                         ComingSoonView(view: view)
                     }
                 }
-                .id(view)
+                .id(summary?.id ?? view.rawValue)
                 .transition(.opacity)
             }
             .animation(Motion.viewSwitch, value: view)
+            .animation(Motion.viewSwitch, value: summary?.id)
         }
     }
 }

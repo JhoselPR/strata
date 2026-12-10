@@ -44,7 +44,10 @@ struct MainWindow: View {
                         if let project = spaces.project(for: spaces.current) {
                             ProjectSpace(model: model, project: project)
                         } else {
-                            GeneralWorkArea(model: collections, view: model.currentView(for: .general), sheet: $sheet)
+                            GeneralWorkArea(model: collections, view: model.currentView(for: .general),
+                                            summary: homeSummary, app: model,
+                                            onOpenSummary: { if let id = spaces.homeProject { spaces.select(.project(id: id)) } },
+                                            sheet: $sheet)
                         }
                     }
                     // Crossfade between spaces.
@@ -103,6 +106,11 @@ struct MainWindow: View {
             spaces.onShow = { [theme] in theme.show($0) }
         }
         .sheet(item: $sheet) { GeneralSheetView(sheet: $0, model: collections) }
+    }
+
+    /// The project Home shows as a summary, if any.
+    private var homeSummary: ProjectRecord? {
+        spaces.homeProject.flatMap { id in model.projects.first { $0.id == id } }
     }
 
     /// The space a swipe in progress is pulling in, if any.

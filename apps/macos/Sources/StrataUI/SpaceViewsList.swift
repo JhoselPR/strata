@@ -17,8 +17,15 @@ struct SpaceViewsList: View {
         let shortcuts = SpaceView.shortcutViews(for: space)
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SpaceView.views(for: space)) { view in
-                let isSelected = view == selected
-                Button { withAnimation(Motion.move(Motion.viewSwitch, reduce: reduce)) { model.setView(view, for: space) } } label: {
+                // In Home, a project summary on the card means no view is showing.
+                let isSelected = view == selected && !(space == .general && spaces.homeProject != nil)
+                Button {
+                    withAnimation(Motion.move(Motion.viewSwitch, reduce: reduce)) {
+                        model.setView(view, for: space)
+                        // In Home, picking a view closes a project's summary.
+                        if space == .general { spaces.closeHomeSummary() }
+                    }
+                } label: {
                     HStack {
                         Label(view.title, systemImage: view.symbol)
                         Spacer()
