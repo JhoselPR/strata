@@ -12,7 +12,8 @@ fn today() -> NaiveDate {
 }
 
 fn open(dir: &tempfile::TempDir) -> Store {
-    Store::open(dir.path(), Origin::User).unwrap()
+    // These tests name phases in Spanish.
+    Store::open_with_locale(dir.path(), Origin::User, Some(strata_core::Locale::Es)).unwrap()
 }
 
 #[test]

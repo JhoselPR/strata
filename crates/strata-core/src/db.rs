@@ -71,6 +71,12 @@ impl Store {
     /// Opens (creating and migrating if needed) the store in `data_dir`. Waits
     /// while a restore of that dir is running.
     pub fn open(data_dir: &Path, origin: Origin) -> Result<Store> {
+        Self::open_with_locale(data_dir, origin, None)
+    }
+
+    /// `open`, storing `locale` (if given) before General's phases are seeded, so a
+    /// fresh data folder starts with them in that language.
+    pub fn open_with_locale(data_dir: &Path, origin: Origin, locale: Option<crate::Locale>) -> Result<Store> {
         std::fs::create_dir_all(data_dir.join("attachments"))?;
         let lock = lock_file(data_dir)?;
         lock.lock_shared()?;
@@ -86,6 +92,9 @@ impl Store {
             _lock: lock,
         };
         store.migrate()?;
+        if let Some(locale) = locale {
+            crate::model::phase::store_locale(&store.conn, locale)?;
+        }
         crate::model::phase::seed_general(&mut store.conn)?;
         Ok(store)
     }

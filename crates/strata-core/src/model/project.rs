@@ -115,7 +115,8 @@ impl Store {
                 created_at: ts::now(),
             };
             tx.insert(&project)?;
-            for phase in default_phases(crate::Scope::Project(project.id)) {
+            let locale = crate::model::phase::locale_in(tx.conn())?;
+            for phase in default_phases(crate::Scope::Project(project.id), locale) {
                 tx.insert(&phase)?;
             }
             Ok(project)

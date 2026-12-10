@@ -10,14 +10,21 @@ pub struct TestServer {
 
 pub fn new_server() -> TestServer {
     let dir = tempfile::tempdir().unwrap();
+    spanish(dir.path());
     let server = Server::new(dir.path().to_path_buf());
     TestServer { dir, server }
 }
 
 pub fn new_server_with(tools: Vec<Tool>) -> TestServer {
     let dir = tempfile::tempdir().unwrap();
+    spanish(dir.path());
     let server = Server::with_tools(dir.path().to_path_buf(), tools);
     TestServer { dir, server }
+}
+
+/// These tests name phases in Spanish: store that locale before the server opens.
+fn spanish(dir: &std::path::Path) {
+    drop(strata_core::Store::open_with_locale(dir, strata_core::Origin::User, Some(strata_core::Locale::Es)).unwrap());
 }
 
 /// Sends one request and returns the parsed response.
@@ -47,7 +54,7 @@ pub struct Seed {
 /// "Entrega"; label "bug" and person "Ana" exist.
 pub fn seed(dir: &std::path::Path) -> Seed {
     use strata_core::{NewCollection, NewProject, NewTask, Origin, Priority, Scope, Store};
-    let mut s = Store::open(dir, Origin::User).unwrap();
+    let mut s = Store::open_with_locale(dir, Origin::User, Some(strata_core::Locale::Es)).unwrap();
     let c = s
         .create_collection(NewCollection {
             name: "Work".into(),

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
 
@@ -66,22 +66,55 @@ impl Row for Phase {
     const JSON_COLUMNS: &'static [&'static str] = &["rules"];
 }
 
-/// Name, color and `done` of the phases every scope starts with, in order.
-const DEFAULT_PHASES: [(&str, &str, bool); 3] = [
-    ("Por hacer", "#9CA3AF", false),
-    ("En curso", "#3B82F6", false),
-    ("Hecho", "#22C55E", true),
+/// Language the core names its own data in (the default phases). Stored in the
+/// `app.locale` setting so the app and the MCP server agree; English by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Locale {
+    En,
+    Es,
+}
+
+pub(crate) const LOCALE_KEY: &str = "app.locale";
+
+/// The stored locale, read straight from SQL (also before any `Tx` exists).
+pub(crate) fn locale_in(conn: &Connection) -> Result<Locale> {
+    let raw: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [LOCALE_KEY], |r| r.get(0))
+        .optional()?;
+    Ok(raw.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Locale::En))
+}
+
+/// Stores `locale`. System data: no event and no undo group.
+pub(crate) fn store_locale(conn: &Connection, locale: Locale) -> Result<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![LOCALE_KEY, serde_json::to_string(&locale)?],
+    )?;
+    Ok(())
+}
+
+/// Color and `done` of the phases every scope starts with, in order; names by locale.
+const DEFAULT_PHASES: [(&str, &str, &str, bool); 3] = [
+    ("To do", "Por hacer", "#9CA3AF", false),
+    ("In progress", "En curso", "#3B82F6", false),
+    ("Done", "Hecho", "#22C55E", true),
 ];
 
-/// The default phases for `scope`, with fresh ids.
-pub(crate) fn default_phases(scope: Scope) -> Vec<Phase> {
+/// The default phases for `scope`, named in `locale`, with fresh ids.
+pub(crate) fn default_phases(scope: Scope, locale: Locale) -> Vec<Phase> {
     DEFAULT_PHASES
         .iter()
         .enumerate()
-        .map(|(i, (name, color, done))| Phase {
+        .map(|(i, (en, es, color, done))| Phase {
             id: Id::new(),
             scope,
-            name: (*name).to_owned(),
+            name: match locale {
+                Locale::En => *en,
+                Locale::Es => *es,
+            }
+            .to_owned(),
             color: (*color).to_owned(),
             sort: (i + 1) as f64,
             done: *done,
@@ -101,7 +134,8 @@ pub(crate) fn seed_general(conn: &mut Connection) -> Result<()> {
         |r| r.get(0),
     )?;
     if !seeded {
-        for p in default_phases(Scope::General) {
+        let locale = locale_in(&tx)?;
+        for p in default_phases(Scope::General, locale) {
             tx.execute(
                 "INSERT INTO phases (id, scope, name, color, sort, done, hidden, rules)
                  VALUES (?1, 'general', ?2, ?3, ?4, ?5, 0, '{}')",
@@ -118,6 +152,11 @@ pub(crate) fn seed_general(conn: &mut Connection) -> Result<()> {
 }
 
 impl Store {
+    /// The language the core names new default phases in.
+    pub fn locale(&self) -> Result<Locale> {
+        locale_in(&self.conn)
+    }
+
     /// Phases of a scope, ordered by `sort`.
     pub fn phases(&self, scope: Scope) -> Result<Vec<Phase>> {
         self.query("scope = ?1 ORDER BY sort, id", &[&scope.to_string()])

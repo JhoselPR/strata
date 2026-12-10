@@ -34,7 +34,7 @@ pub use model::dependency::{Dependency, DependencyKind, DependencyView, NewDepen
 pub use model::label::Label;
 pub use model::note::{extract_task_links, Note, NotePatch};
 pub use model::person::Person;
-pub use model::phase::{Phase, PhasePatch, Scope};
+pub use model::phase::{Locale, Phase, PhasePatch, Scope};
 pub use model::project::{Archived, Fact, Link, NewProject, Project, ProjectPatch};
 pub use model::task::{MoveTo, NewTask, Priority, Task, TaskPatch};
 pub use model::theme::{validate_theme_color, Background, Theme, ThemeMode};
