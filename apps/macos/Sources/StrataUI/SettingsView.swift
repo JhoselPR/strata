@@ -13,8 +13,10 @@ public struct SettingsView: View {
 
     public var body: some View {
         TabView {
+            GeneralSettings()
+                .tabItem { Label(L("General"), systemImage: "gearshape") }
             RemindersSettings(settings: settings)
-                .tabItem { Label("Recordatorios", systemImage: "bell") }
+                .tabItem { Label(L("Reminders"), systemImage: "bell") }
             McpSettings(dataDir: dataDir)
                 .tabItem { Label("Claude (MCP)", systemImage: "sparkles") }
         }

@@ -15,7 +15,7 @@ struct CollapsedBar: View {
                 Image(systemName: "sidebar.left")
             }
             .buttonStyle(.plain)
-            .help("Mostrar barra lateral")
+            .help(L("Show sidebar"))
             .padding(.top, SidebarMetrics.topInset)
 
             let space = spaces.current

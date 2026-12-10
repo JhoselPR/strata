@@ -11,11 +11,11 @@ struct ArchivedView: View {
                 Image(systemName: "archivebox")
                     .font(.system(size: 28))
                     .foregroundStyle(.tertiary)
-                Text("No hay proyectos archivados").foregroundStyle(.secondary)
+                Text(L("No archived projects")).foregroundStyle(.secondary)
             }
         } else {
             List {
-                Section("Proyectos archivados") {
+                Section(L("Archived projects")) {
                     ForEach(model.archived, id: \.id) { project in
                         HStack(spacing: 10) {
                             Image(systemName: SpaceSymbol.name(project.symbol))
@@ -28,7 +28,7 @@ struct ArchivedView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("Restaurar") { model.restoreProject(id: project.id) }
+                            Button(L("Restore")) { model.restoreProject(id: project.id) }
                         }
                         .padding(.vertical, 3)
                     }

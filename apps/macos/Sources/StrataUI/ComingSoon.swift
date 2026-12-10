@@ -11,7 +11,7 @@ struct ComingSoonView: View {
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
             Text(view.title).font(.title3)
-            Text("Llega pronto").foregroundStyle(.secondary)
+            Text(L("Coming soon")).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

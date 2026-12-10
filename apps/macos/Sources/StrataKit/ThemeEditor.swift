@@ -73,7 +73,7 @@ public final class ThemeEditor {
             app.clearLoadFailure(source: "theme")
         } catch {
             draft = Self.defaultTheme
-            app.reportLoadFailure(error, source: "theme", title: "No se pudo cargar el tema")
+            app.reportLoadFailure(error, source: "theme", title: L("Couldn't load the theme"))
         }
     }
 
@@ -143,8 +143,8 @@ public final class ThemeEditor {
         let ext = url.pathExtension.lowercased()
         guard Self.imageExtensions.contains(ext) else {
             app.alert = AppAlert(
-                title: "Imagen no admitida",
-                message: "Usa una imagen png, jpg, jpeg, heic o webp."
+                title: L("Unsupported image"),
+                message: L("Use a png, jpg, jpeg, heic or webp image.")
             )
             return
         }

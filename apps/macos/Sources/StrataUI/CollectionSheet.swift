@@ -24,11 +24,11 @@ struct CollectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(editing == nil ? "Nueva colección" : "Símbolo y color de «\(editing!.name)»")
+            Text(editing == nil ? L("New collection") : L("Symbol and color of “\(editing!.name)”"))
                 .font(.headline)
 
             if editing == nil {
-                TextField("Nombre", text: $name)
+                TextField(L("Name"), text: $name)
                     .textFieldStyle(.roundedBorder)
             }
 
@@ -41,9 +41,9 @@ struct CollectionSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancelar") { dismiss() }
+                Button(L("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(editing == nil ? "Crear" : "Guardar") { save() }
+                Button(editing == nil ? L("Create") : L("Save")) { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(editing == nil && name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -113,16 +113,16 @@ struct RenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline)
-            TextField("Nombre", text: $name)
+            TextField(L("Name"), text: $name)
                 .textFieldStyle(.roundedBorder)
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red)
             }
             HStack {
                 Spacer()
-                Button("Cancelar") { dismiss() }
+                Button(L("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Renombrar") { save() }
+                Button(L("Rename")) { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty)
             }

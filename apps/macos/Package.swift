@@ -1,9 +1,10 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
     name: "Strata",
-    platforms: [.macOS(.v15)],
+    defaultLocalization: "en",
+    platforms: [.macOS(.v26)],
     products: [
         .executable(name: "Strata", targets: ["Strata"]),
     ],
@@ -14,7 +15,11 @@ let package = Package(
             dependencies: ["StrataFFI"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        .target(name: "StrataKit", dependencies: ["StrataBindings"]),
+        .target(
+            name: "StrataKit",
+            dependencies: ["StrataBindings"],
+            resources: [.process("en.lproj"), .process("es.lproj")]
+        ),
         .target(name: "StrataUI", dependencies: ["StrataKit"]),
         .executableTarget(name: "Strata", dependencies: ["StrataUI"]),
         .testTarget(name: "StrataKitTests", dependencies: ["StrataKit"]),

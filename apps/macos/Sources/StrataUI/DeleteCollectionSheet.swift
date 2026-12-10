@@ -21,27 +21,27 @@ struct DeleteCollectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Eliminar «\(collection.name)»").font(.headline)
+            Text(L("Delete “\(collection.name)”")).font(.headline)
 
             if others.isEmpty {
-                Text("Esta colección tiene proyectos y no hay otra a la que moverlos. Crea antes otra colección.")
+                Text(L("This collection has projects and there's no other collection to move them to. Create another collection first."))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 let projectCount = model.projectCount(in: collection.id)
                 Text(projectCount == 1
-                     ? "Tiene 1 proyecto. Elige a qué colección moverlo."
-                     : "Tiene \(projectCount) proyectos. Elige a qué colección moverlos.")
+                     ? L("It has 1 project. Choose the collection to move it to.")
+                     : L("It has \(projectCount) projects. Choose the collection to move them to."))
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("Mover a", selection: $destination) {
+                Picker(L("Move to"), selection: $destination) {
                     ForEach(others, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                 }
             }
 
             HStack {
                 Spacer()
-                Button("Cancelar") { dismiss() }
+                Button(L("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Eliminar colección", role: .destructive) {
+                Button(L("Delete collection"), role: .destructive) {
                     if model.deleteCollection(id: collection.id, moveProjectsTo: destination) != .needsDestination {
                         dismiss()
                     }

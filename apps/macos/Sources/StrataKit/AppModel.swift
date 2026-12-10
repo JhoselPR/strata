@@ -34,7 +34,7 @@ public final class AppModel {
     @ObservationIgnored private var lastVersion: Int64 = 0
 
     public init(dataDir: URL) throws {
-        store = try StrataStore.open(dataDir: dataDir.path, locale: nil)
+        store = try StrataStore.open(dataDir: dataDir.path, locale: AppLanguage.effective())
         reload()
     }
 
@@ -93,7 +93,7 @@ public final class AppModel {
     private static let reloadSource = "reload"
 
     private func reportReloadFailure(_ error: Error) {
-        reportLoadFailure(error, source: Self.reloadSource, title: "No se pudo cargar")
+        reportLoadFailure(error, source: Self.reloadSource, title: L("Couldn't load"))
     }
 
     /// Message of the last failure shown per source (e.g. the project header), so a
@@ -127,7 +127,7 @@ public final class AppModel {
 
     /// Runs a write and reloads; a failure becomes an alert.
     public func perform(_ action: (StrataStore) throws -> Void) {
-        run(action) { alert = AppAlert(title: "No se pudo completar", message: ErrorText.message($0)) }
+        run(action) { alert = AppAlert(title: L("Couldn't complete that"), message: ErrorText.message($0)) }
     }
 
     /// Runs a write and reloads like `perform`, but hands the error back instead of

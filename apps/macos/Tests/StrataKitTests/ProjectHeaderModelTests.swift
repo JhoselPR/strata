@@ -28,15 +28,15 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     )
     #expect(header.shortDescription == "Título")
     #expect(header.breadcrumb == "Trabajo › Strata")
-    #expect(header.summaryLine == "3 abiertas · 1 vence esta semana")
+    #expect(header.summaryLine == "3 open · 1 due this week")
     #expect(header.nextTask == "CX-4 Pintar")
     #expect(header.progress == 0.25)
     #expect(header.links.map(\.title) == ["Repo"])
 
     let one = SummaryRecord(open: 1, dueThisWeek: 1, nextTask: nil, done: 0, total: 1)
-    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: one).summaryLine == "1 abierta · 1 vence esta semana")
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: one).summaryLine == "1 open · 1 due this week")
     let two = SummaryRecord(open: 3, dueThisWeek: 2, nextTask: nil, done: 0, total: 3)
-    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: two).summaryLine == "3 abiertas · 2 vencen esta semana")
+    #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: two).summaryLine == "3 open · 2 due this week")
 
     let long = ProjectHeaderModel(project: record(description: "\n\n## " + String(repeating: "a", count: 300)), collectionName: nil, summary: nil)
     #expect(long.shortDescription.count == 140)
@@ -82,7 +82,7 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     app.reload()
     let header = ProjectHeaderModel.load(app: app, project: project, today: "2026-12-09")
     #expect(header.breadcrumb == "Trabajo › P")
-    #expect(header.summaryLine == "0 abiertas · 0 vencen esta semana")
+    #expect(header.summaryLine == "0 open · 0 due this week")
     #expect(app.alert == nil)
 
     var ghost = project

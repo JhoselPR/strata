@@ -34,9 +34,9 @@ public struct ProjectHeaderModel: Equatable {
             return HeaderLink(title: title.isEmpty ? (url.host ?? text) : title, url: url)
         }
         let s = summary ?? SummaryRecord(open: 0, dueThisWeek: 0, nextTask: nil, done: 0, total: 0)
-        let opens = s.open == 1 ? "1 abierta" : "\(s.open) abiertas"
-        let dues = s.dueThisWeek == 1 ? "1 vence" : "\(s.dueThisWeek) vencen"
-        summaryLine = "\(opens) · \(dues) esta semana"
+        let opens = s.open == 1 ? L("1 open") : L("\(Int(s.open)) open")
+        let dues = s.dueThisWeek == 1 ? L("1 due") : L("\(Int(s.dueThisWeek)) due")
+        summaryLine = L("\(opens) · \(dues) this week")
         nextTask = s.nextTask.map { "\($0.displayId) \($0.title)" }
         progress = s.total == 0 ? 0 : Double(s.done) / Double(s.total)
     }
@@ -66,7 +66,7 @@ public struct ProjectHeaderModel: Equatable {
             app.clearLoadFailure(source: "project-header")
             return header
         } catch {
-            app.reportLoadFailure(error, source: "project-header", title: "No se pudo cargar el resumen")
+            app.reportLoadFailure(error, source: "project-header", title: L("Couldn't load the summary"))
             let name = app.collections.first { $0.id == project.collectionId }?.name
             return ProjectHeaderModel(project: project, collectionName: name, summary: nil)
         }

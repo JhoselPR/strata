@@ -59,8 +59,8 @@ public final class CollectionsModel {
     /// Field text for a key error, or nil when the error is not about the key.
     public static func keyMessage(_ error: StrataError) -> String? {
         switch error {
-        case .InvalidKey: "La clave debe tener de 2 a 4 letras (A–Z) y no puede ser GEN."
-        case .DuplicateKey: "Esa clave ya la usa otro proyecto."
+        case .InvalidKey: L("The key must be 2 to 4 letters (A–Z) and can't be GEN.")
+        case .DuplicateKey: L("Another project already uses that key.")
         default: nil
         }
     }

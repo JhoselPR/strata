@@ -12,7 +12,7 @@ struct SymbolPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Buscar símbolo", text: $query)
+            TextField(L("Search symbols"), text: $query)
                 .textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 4) {
@@ -36,7 +36,7 @@ struct SymbolPicker: View {
             .frame(height: 140)
             .overlay {
                 if Symbols.search(query).isEmpty {
-                    Text("Ningún símbolo coincide").foregroundStyle(.secondary)
+                    Text(L("No matching symbols")).foregroundStyle(.secondary)
                 }
             }
         }

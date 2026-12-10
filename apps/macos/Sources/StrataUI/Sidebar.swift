@@ -39,7 +39,7 @@ struct Sidebar<Views: View, Content: View>: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Personalizar este espacio")
+                    .help(L("Customize this space"))
                     .popover(isPresented: $pickerOpen, arrowEdge: .trailing) {
                         ThemePicker(editor: theme)
                     }

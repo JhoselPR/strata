@@ -42,12 +42,12 @@ struct ProjectHeader: View {
                 HStack(spacing: 12) {
                     Text(header.summaryLine)
                     if let next = header.nextTask {
-                        Text("Siguiente: \(next)").lineLimit(1)
+                        Text(L("Next: \(next)")).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     ProgressView(value: header.progress)
                         .frame(width: 90)
-                        .accessibilityLabel("Progreso")
+                        .accessibilityLabel(L("Progress"))
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

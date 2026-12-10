@@ -19,15 +19,15 @@ struct ThemePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Modo", selection: Binding(get: { editor.draft.mode }, set: { editor.setMode($0) })) {
-                Text("Auto").tag(ThemeModeRecord.auto)
-                Text("Claro").tag(ThemeModeRecord.light)
-                Text("Oscuro").tag(ThemeModeRecord.dark)
+            Picker(L("Mode"), selection: Binding(get: { editor.draft.mode }, set: { editor.setMode($0) })) {
+                Text(L("Auto")).tag(ThemeModeRecord.auto)
+                Text(L("Light")).tag(ThemeModeRecord.light)
+                Text(L("Dark")).tag(ThemeModeRecord.dark)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            section("Colores (1 a 3)") {
+            section(L("Colors (1 to 3)")) {
                 HStack(spacing: 6) {
                     ForEach(Array(editor.draft.colors.enumerated()), id: \.offset) { index, hex in
                         Button { editor.removeColor(at: index) } label: {
@@ -36,15 +36,15 @@ struct ThemePicker: View {
                                 .overlay(Circle().strokeBorder(Color.primary.opacity(0.25)))
                         }
                         .buttonStyle(.plain)
-                        .help(editor.draft.colors.count > 1 ? "Quitar \(hex)" : "Debe quedar al menos un color")
-                        .accessibilityLabel("Quitar color \(hex)")
+                        .help(editor.draft.colors.count > 1 ? L("Remove \(hex)") : L("At least one color must remain"))
+                        .accessibilityLabel(L("Remove color \(hex)"))
                     }
                     Spacer()
                 }
                 swatchGrid { editor.addColor($0) }
             }
 
-            section("Grano") {
+            section(L("Grain")) {
                 Slider(
                     value: Binding(get: { Double(editor.draft.grain) }, set: { editor.setGrain(Float($0), committing: false) }),
                     in: 0...1,
@@ -52,7 +52,7 @@ struct ThemePicker: View {
                 )
             }
 
-            section("Intensidad") {
+            section(L("Intensity")) {
                 Slider(
                     value: Binding(get: { Double(editor.draft.intensity) }, set: { editor.setIntensity(Float($0), committing: false) }),
                     in: 0...1,
@@ -60,16 +60,16 @@ struct ThemePicker: View {
                 )
             }
 
-            section("Fondo del área de trabajo") {
-                Picker("Fondo", selection: Binding(get: { kind }, set: { select($0) })) {
-                    Text("Ninguno").tag(BackgroundKind.none)
-                    Text("Color").tag(BackgroundKind.color)
-                    Text("Imagen…").tag(BackgroundKind.image)
+            section(L("Work area background")) {
+                Picker(L("Background"), selection: Binding(get: { kind }, set: { select($0) })) {
+                    Text(L("None")).tag(BackgroundKind.none)
+                    Text(L("Color")).tag(BackgroundKind.color)
+                    Text(L("Image…")).tag(BackgroundKind.image)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 if kind == .image {
-                    Button("Cambiar imagen…") { chooseImage() }
+                    Button(L("Change image…")) { chooseImage() }
                 }
                 if kind == .color {
                     swatchGrid { editor.setBackgroundColor($0) }
@@ -95,7 +95,7 @@ struct ThemePicker: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = ThemeEditor.imageExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
-        panel.message = "Elige una imagen de fondo"
+        panel.message = L("Choose a background image")
         if panel.runModal() == .OK, let url = panel.url {
             editor.setBackgroundImage(url: url)
         }

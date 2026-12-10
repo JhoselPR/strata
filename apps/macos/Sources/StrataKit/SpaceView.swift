@@ -34,13 +34,13 @@ public enum SpaceView: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .board, .generalBoard: "Tablero"
-        case .calendar, .generalCalendar: "Calendario"
-        case .context: "Contexto"
-        case .notes, .generalNotes: "Notas"
-        case .backlog: "Backlog"
-        case .pinned: "Fijadas"
-        case .archived: "Archivados"
+        case .board, .generalBoard: L("Board")
+        case .calendar, .generalCalendar: L("Calendar")
+        case .context: L("Context")
+        case .notes, .generalNotes: L("Notes")
+        case .backlog: L("Backlog")
+        case .pinned: L("Pinned")
+        case .archived: L("Archived")
         }
     }
 

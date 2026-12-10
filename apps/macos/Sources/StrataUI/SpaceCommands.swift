@@ -10,11 +10,11 @@ public struct SpaceCommands: Commands {
     }
 
     public var body: some Commands {
-        CommandMenu("Espacio") {
-            Button("Espacio anterior") { spaces.selectPrevious() }
+        CommandMenu(L("Space")) {
+            Button(L("Previous Space")) { spaces.selectPrevious() }
                 .disabled(!spaces.canSelectPrevious)
                 .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
-            Button("Espacio siguiente") { spaces.selectNext() }
+            Button(L("Next Space")) { spaces.selectNext() }
                 .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
                 .disabled(!spaces.canSelectNext)
         }

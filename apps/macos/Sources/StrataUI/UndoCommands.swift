@@ -22,10 +22,10 @@ public struct UndoCommands: Commands {
         // Same rule as the actions: in a sheet or a text field the items are about the typing.
         let local = keyWindow.isSheet || editsText == true
         CommandGroup(replacing: .undoRedo) {
-            Button(local ? "Deshacer" : model.undoLabel.map { "Deshacer \($0)" } ?? "Deshacer") { undo() }
+            Button(local ? L("Undo") : model.undoLabel.map { L("Undo \(UndoText.label($0))") } ?? L("Undo")) { undo() }
                 .keyboardShortcut("z")
                 .disabled(!local && model.undoLabel == nil)
-            Button(local ? "Rehacer" : model.redoLabel.map { "Rehacer \($0)" } ?? "Rehacer") { redo() }
+            Button(local ? L("Redo") : model.redoLabel.map { L("Redo \(UndoText.label($0))") } ?? L("Redo")) { redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!local && model.redoLabel == nil)
         }

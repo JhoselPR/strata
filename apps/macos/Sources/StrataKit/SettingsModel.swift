@@ -25,7 +25,7 @@ public final class SettingsModel {
             defaultReminder = try app.store.defaultReminder()
             app.clearLoadFailure(source: "settings")
         } catch {
-            app.reportLoadFailure(error, source: "settings", title: "No se pudieron cargar los ajustes")
+            app.reportLoadFailure(error, source: "settings", title: L("Couldn't load settings"))
         }
     }
 

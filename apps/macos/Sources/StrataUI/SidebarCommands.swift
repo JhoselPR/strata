@@ -11,7 +11,7 @@ public struct SidebarCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .sidebar) {
-            Button("Mostrar/ocultar barra lateral") { sidebar.toggle() }
+            Button(L("Show/Hide Sidebar")) { sidebar.toggle() }
                 .keyboardShortcut("\\")
         }
     }

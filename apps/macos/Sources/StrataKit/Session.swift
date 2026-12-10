@@ -97,7 +97,7 @@ public final class SessionSaver {
     public func start() {
         let app = app
         let session = SessionStore.restore(store: app.store, spaces: spaces) {
-            app.reportLoadFailure($0, source: "session", title: "No se pudo leer la sesión")
+            app.reportLoadFailure($0, source: "session", title: L("Couldn't read the session"))
         }
         spaces.select(session.space)
         sidebar.mode = session.sidebar
@@ -122,7 +122,7 @@ public final class SessionSaver {
             try SessionStore.save(snapshot, store: app.store)
             app.clearLoadFailure(source: "session")
         } catch {
-            app.reportLoadFailure(error, source: "session", title: "No se pudo guardar la sesión")
+            app.reportLoadFailure(error, source: "session", title: L("Couldn't save the session"))
         }
     }
 

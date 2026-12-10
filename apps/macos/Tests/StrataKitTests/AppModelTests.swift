@@ -60,7 +60,7 @@ private func tempDir() -> URL {
     let label = model.undoLabel
     _ = try other.updateCollection(id: id, name: "C", symbol: nil, color: nil)
     model.undo()
-    #expect(model.alert?.message == "No se puede deshacer: esto cambió después (por ejemplo, desde Claude vía MCP).")
+    #expect(model.alert?.message == "Can't undo: this changed afterwards (for example, from Claude over MCP).")
     #expect(model.undoLabel == label)
 }
 
@@ -74,7 +74,7 @@ private func tempDir() -> URL {
     model.perform { _ = try $0.createProject(collectionId: cid, name: "Uno", key: "ABC", symbol: "folder") }
     #expect(model.alert == nil)
     model.perform { _ = try $0.createProject(collectionId: cid, name: "Dos", key: "ABC", symbol: "folder") }
-    #expect(model.alert?.message.hasPrefix("Esa clave ya existe") == true)
+    #expect(model.alert?.message.hasPrefix("That key already exists") == true)
 }
 
 @MainActor

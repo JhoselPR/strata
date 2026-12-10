@@ -11,7 +11,7 @@ struct McpSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.")
+            Text(L("Connect Claude to your tasks: the MCP server uses the same data as the app."))
                 .foregroundStyle(.secondary)
             if binaryExists {
                 block(title: "Claude Desktop (claude_desktop_config.json)",
@@ -19,7 +19,7 @@ struct McpSettings: View {
                 block(title: "Claude Code (Terminal)",
                       text: McpConfig.claudeCodeCommand(binary: binary, dataDir: dataDir))
             } else {
-                Text("Empaqueta la app con scripts/bundle-app.sh para obtener la ruta del servidor")
+                Text(L("Bundle the app with scripts/bundle-app.sh to get the server's path"))
                     .padding(.top, 8)
             }
             Spacer(minLength: 0)
@@ -33,7 +33,7 @@ struct McpSettings: View {
             HStack {
                 Text(title).font(.headline)
                 Spacer()
-                Button("Copiar") {
+                Button(L("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 }

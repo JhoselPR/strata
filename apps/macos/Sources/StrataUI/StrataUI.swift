@@ -45,7 +45,7 @@ public struct OpenErrorView: View {
 
     public var body: some View {
         VStack(spacing: 8) {
-            Text("No se pudieron abrir los datos de Strata").font(.title2)
+            Text(L("Couldn't open Strata's data")).font(.title2)
             Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(24)

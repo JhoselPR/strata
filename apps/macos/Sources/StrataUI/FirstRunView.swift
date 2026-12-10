@@ -1,4 +1,5 @@
 import SwiftUI
+import StrataKit
 
 /// What General shows while there are no collections or projects yet.
 struct FirstRunView: View {
@@ -6,11 +7,11 @@ struct FirstRunView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Empieza creando una colección o un proyecto")
+            Text(L("Start by creating a collection or a project"))
                 .font(.title3)
             HStack(spacing: 10) {
-                Button("Nueva colección") { sheet = .newCollection }
-                Button("Nuevo proyecto") { sheet = .newProject(collectionId: nil) }
+                Button(L("New collection")) { sheet = .newCollection }
+                Button(L("New project")) { sheet = .newProject(collectionId: nil) }
                     .buttonStyle(.borderedProminent)
             }
             .controlSize(.large)

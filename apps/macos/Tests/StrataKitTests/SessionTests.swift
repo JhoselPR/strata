@@ -91,7 +91,12 @@ private func makeProject(_ app: AppModel) throws -> String {
     #expect(sidebar.mode == .collapsed)
     #expect(app.currentView(for: .general) == .pinned)
     app.setView(.archived, for: .general)
-    try await Task.sleep(for: .milliseconds(300))
+    // Poll instead of a fixed sleep: the debounced save may land late on a busy machine.
+    let deadline = ContinuousClock.now + .seconds(2)
+    while SessionStore.restore(store: app.store, spaces: spaces).views[.general] != .archived,
+          ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
     #expect(SessionStore.restore(store: app.store, spaces: spaces).views[.general] == .archived)
 }
 

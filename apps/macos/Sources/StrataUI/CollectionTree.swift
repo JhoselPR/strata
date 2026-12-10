@@ -30,20 +30,20 @@ struct CollectionTree: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Colecciones")
+                Text(L("Collections"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Menu {
-                    Button("Nueva colección…") { sheet = .newCollection }
-                    Button("Nuevo proyecto…") { sheet = .newProject(collectionId: nil) }
+                    Button(L("New collection…")) { sheet = .newCollection }
+                    Button(L("New project…")) { sheet = .newProject(collectionId: nil) }
                 } label: {
                     Image(systemName: "plus")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Nueva colección o proyecto")
+                .help(L("New collection or project"))
             }
             .padding(.horizontal, 14)
             .padding(.top, 14)
@@ -106,13 +106,13 @@ struct CollectionTree: View {
 
     @ViewBuilder
     private func collectionMenu(_ collection: CollectionRecord) -> some View {
-        Button("Renombrar…") { sheet = .renameCollection(collection) }
-        Button("Símbolo y color…") { sheet = .collectionAppearance(collection) }
+        Button(L("Rename…")) { sheet = .renameCollection(collection) }
+        Button(L("Symbol and color…")) { sheet = .collectionAppearance(collection) }
         Divider()
-        Button("Nuevo proyecto…") { sheet = .newProject(collectionId: collection.id) }
-        Button("Nueva colección…") { sheet = .newCollection }
+        Button(L("New project…")) { sheet = .newProject(collectionId: collection.id) }
+        Button(L("New collection…")) { sheet = .newCollection }
         Divider()
-        Button("Eliminar…") {
+        Button(L("Delete…")) {
             if model.deleteCollection(id: collection.id, moveProjectsTo: nil) == .needsDestination {
                 sheet = .deleteCollection(collection)
             }
@@ -121,19 +121,19 @@ struct CollectionTree: View {
 
     @ViewBuilder
     private func projectMenu(_ project: ProjectRecord) -> some View {
-        Button("Abrir") { spaces.select(.project(id: project.id)) }
-        Button("Renombrar…") { sheet = .renameProject(project) }
-        Button(project.pinned ? "Desfijar" : "Fijar") {
+        Button(L("Open")) { spaces.select(.project(id: project.id)) }
+        Button(L("Rename…")) { sheet = .renameProject(project) }
+        Button(project.pinned ? L("Unpin") : L("Pin")) {
             model.setPinned(id: project.id, pinned: !project.pinned)
         }
-        Menu("Mover a colección") {
+        Menu(L("Move to collection")) {
             ForEach(model.collections.filter { $0.id != project.collectionId }, id: \.id) { collection in
                 Button(collection.name) { model.moveProject(id: project.id, toCollection: collection.id) }
             }
         }
         .disabled(model.collections.count < 2)
         Divider()
-        Button("Archivar") { model.archiveProject(id: project.id) }
+        Button(L("Archive")) { model.archiveProject(id: project.id) }
     }
 }
 
@@ -157,7 +157,7 @@ private struct CollectionRow: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .accessibilityLabel(isExpanded ? "Contraer" : "Expandir")
+            .accessibilityLabel(isExpanded ? L("Collapse") : L("Expand"))
 
             Image(systemName: SpaceSymbol.name(collection.symbol))
                 .foregroundStyle(Color(hex: collection.color) ?? .secondary)
@@ -199,7 +199,7 @@ private struct ProjectRow: View {
                 Image(systemName: "pin.fill")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Fijado")
+                    .accessibilityLabel(L("a11y.pinned"))
             }
             Text(project.key)
                 .font(.caption.monospaced())
@@ -218,6 +218,6 @@ private struct ProjectRow: View {
             Label(project.name, systemImage: SpaceSymbol.name(project.symbol))
         }
         .dropDestination(for: TreeItem.self) { items, _ in onDrop(items) } isTargeted: { isTargeted = $0 }
-        .accessibilityAction(named: "Abrir", onOpen)
+        .accessibilityAction(named: L("Open"), onOpen)
     }
 }

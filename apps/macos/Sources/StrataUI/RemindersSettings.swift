@@ -23,7 +23,7 @@ struct RemindersSettings: View {
 
     var body: some View {
         Form {
-            Picker("Hora del recordatorio", selection: Binding(
+            Picker(L("Reminder time"), selection: Binding(
                 get: { Int(settings.hour) },
                 set: { settings.setHour(UInt8($0)) }
             )) {
@@ -31,7 +31,7 @@ struct RemindersSettings: View {
             }
             .frame(maxWidth: 280)
 
-            Picker("Recordatorio por defecto", selection: Binding(
+            Picker(L("Default reminder"), selection: Binding(
                 get: { mode },
                 set: { newMode in
                     switch newMode {
@@ -41,9 +41,9 @@ struct RemindersSettings: View {
                     }
                 }
             )) {
-                Text("Sin recordatorio").tag(Mode.off)
-                Text("El día de fin").tag(Mode.dueDay)
-                Text("N días antes").tag(Mode.daysBefore)
+                Text(L("No reminder")).tag(Mode.off)
+                Text(L("On the due date")).tag(Mode.dueDay)
+                Text(L("N days before")).tag(Mode.daysBefore)
             }
             .frame(maxWidth: 320)
 
@@ -55,11 +55,11 @@ struct RemindersSettings: View {
                     ),
                     in: 1...30
                 ) {
-                    Text(days == 1 ? "1 día antes" : "\(days) días antes")
+                    Text(days == 1 ? L("1 day before") : L("\(days) days before"))
                 }
             }
 
-            Text("Cada tarea puede cambiarlo por su cuenta.")
+            Text(L("Each task can change it on its own."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

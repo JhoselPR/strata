@@ -49,7 +49,7 @@ public final class SpacesModel {
 
     /// Display name: the project's name, or "General".
     public func name(of space: Space) -> String {
-        project(for: space)?.name ?? "General"
+        project(for: space)?.name ?? L("General")
     }
 
     /// Name of the collection a project space belongs to; nil for General.

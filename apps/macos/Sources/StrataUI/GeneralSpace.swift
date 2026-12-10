@@ -51,7 +51,7 @@ struct GeneralSheetView: View {
         case .newProject(let collectionId):
             ProjectSheet(model: model, collectionId: collectionId)
         case .renameCollection(let collection):
-            RenameSheet(title: "Renombrar colección", initial: collection.name) {
+            RenameSheet(title: L("Rename collection"), initial: collection.name) {
                 model.rename(id: collection.id, name: $0)
             }
         case .collectionAppearance(let collection):
@@ -59,7 +59,7 @@ struct GeneralSheetView: View {
         case .deleteCollection(let collection):
             DeleteCollectionSheet(model: model, collection: collection)
         case .renameProject(let project):
-            RenameSheet(title: "Renombrar proyecto", initial: project.name) {
+            RenameSheet(title: L("Rename project"), initial: project.name) {
                 model.renameProject(id: project.id, name: $0)
             }
         }

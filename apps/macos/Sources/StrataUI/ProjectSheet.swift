@@ -33,33 +33,33 @@ struct ProjectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Nuevo proyecto").font(.headline)
+            Text(L("New project")).font(.headline)
 
             Form {
-                TextField("Nombre", text: $name)
+                TextField(L("Name"), text: $name)
                     .onChange(of: name) { _, newName in
                         if !keyEdited { key = model.suggestKey(for: newName) }
                     }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    TextField("Clave", text: keyBinding)
+                    TextField(L("Key"), text: keyBinding)
                     if let keyError {
                         Text(keyError).font(.callout).foregroundStyle(.red)
                     } else if key.isEmpty {
-                        Text("Escribe una clave de 2 a 4 letras").font(.callout).foregroundStyle(.secondary)
+                        Text(L("Type a key of 2 to 4 letters")).font(.callout).foregroundStyle(.secondary)
                     }
                 }
 
-                Picker("Colección", selection: $choice) {
+                Picker(L("Collection"), selection: $choice) {
                     ForEach(model.collections, id: \.id) { collection in
                         Text(collection.name).tag(Choice.existing(collection.id))
                     }
                     if !model.collections.isEmpty { Divider() }
-                    Text("Nueva…").tag(Choice.new)
+                    Text(L("New…")).tag(Choice.new)
                 }
 
                 if choice == .new {
-                    TextField("Nombre de la colección", text: $newCollectionName)
+                    TextField(L("Collection name"), text: $newCollectionName)
                 }
             }
             .formStyle(.columns)
@@ -72,9 +72,9 @@ struct ProjectSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancelar") { dismiss() }
+                Button(L("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Crear") { save() }
+                Button(L("Create")) { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }
