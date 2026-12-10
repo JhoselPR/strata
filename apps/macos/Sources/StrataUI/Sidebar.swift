@@ -18,6 +18,9 @@ struct Sidebar<Views: View, Content: View>: View {
     var dark: Bool
     var onToggle: () -> Void
     var onSearch: () -> Void
+    var onNewProject: () -> Void = {}
+    var onChangeIcon: (ProjectRecord) -> Void = { _ in }
+    var onArchive: (ProjectRecord) -> Void = { _ in }
     /// Told when the theme popover opens or closes (the peeked sidebar must stay open meanwhile).
     var onPickerChange: (Bool) -> Void = { _ in }
     @State private var pickerOpen = false
@@ -84,7 +87,8 @@ struct Sidebar<Views: View, Content: View>: View {
             // Swipes are caught above the selector only, so its own row can scroll.
             .background(SwipeCatcher { spaces.handle($0) })
 
-            SpaceSelector(spaces: spaces)
+            SpaceSelector(spaces: spaces, onNewProject: onNewProject, onChangeIcon: onChangeIcon,
+                          onCustomize: { pickerOpen = true }, onArchive: onArchive)
         }
         .frame(width: SidebarMetrics.width)
         .frame(maxHeight: .infinity)

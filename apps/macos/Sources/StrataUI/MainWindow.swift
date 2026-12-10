@@ -92,6 +92,9 @@ struct MainWindow: View {
     private var sidebarView: some View {
         Sidebar(spaces: spaces, theme: theme, dark: scheme == .dark,
                 onToggle: { sidebar.toggle() }, onSearch: { searchTaps += 1 },
+                onNewProject: { sheet = .newProject(collectionId: nil) },
+                onChangeIcon: { sheet = .projectSymbol($0) },
+                onArchive: { collections.archiveProject(id: $0.id) },
                 onPickerChange: { sidebar.holdPeek($0) }) {
             SpaceViewsList(model: model, spaces: spaces)
         } content: {

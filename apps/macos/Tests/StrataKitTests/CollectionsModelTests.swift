@@ -194,3 +194,16 @@ private func tempDir() -> URL {
     #expect(app.collections[0].symbol == CollectionsModel.defaultSymbol)
     #expect(app.collections[0].name == "Trabajo")
 }
+
+@MainActor
+@Test func set_project_symbol_keeps_name() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let model = CollectionsModel(app: app)
+    model.createCollection(name: "Trabajo", color: "#7A5BD6")
+    model.createProject(collectionId: app.collections[0].id, name: "Web", key: "WEB", symbol: "globe")
+    #expect(model.setProjectSymbol(id: app.projects[0].id, symbol: "hammer") == nil)
+    #expect(app.projects[0].symbol == "hammer")
+    #expect(app.projects[0].name == "Web")
+}

@@ -19,6 +19,7 @@
 "Calendar" = "Calendar";
 "Can't undo: this changed afterwards (for example, from Claude over MCP)." = "Can't undo: this changed afterwards (for example, from Claude over MCP).";
 "Cancel" = "Cancel";
+"Change icon…" = "Change icon…";
 "Change image…" = "Change image…";
 "Choose a background image" = "Choose a background image";
 "Collapse" = "Collapse";
@@ -43,6 +44,7 @@
 "Couldn't save the session" = "Couldn't save the session";
 "Create" = "Create";
 "Customize this space" = "Customize this space";
+"Customize…" = "Customize…";
 "Dark" = "Dark";
 "Default reminder" = "Default reminder";
 "Delete collection" = "Delete collection";
@@ -53,6 +55,7 @@
 "Expand" = "Expand";
 "General" = "General";
 "Grain" = "Grain";
+"Icon of “%@”" = "Icon of “%@”";
 "Image…" = "Image…";
 "Intensity" = "Intensity";
 "It has %lld projects. Choose the collection to move them to." = "It has %lld projects. Choose the collection to move them to.";

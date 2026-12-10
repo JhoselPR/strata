@@ -103,6 +103,11 @@ public final class CollectionsModel {
     }
 
     @discardableResult
+    public func setProjectSymbol(id: String, symbol: String) -> StrataError? {
+        submit { _ = try $0.updateProject(id: id, name: nil, symbol: symbol) }
+    }
+
+    @discardableResult
     public func renameProject(id: String, name: String) -> StrataError? {
         submit { _ = try $0.updateProject(id: id, name: name, symbol: nil) }
     }

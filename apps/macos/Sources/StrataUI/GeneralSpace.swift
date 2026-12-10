@@ -9,6 +9,7 @@ enum GeneralSheet: Identifiable {
     case collectionAppearance(CollectionRecord)
     case deleteCollection(CollectionRecord)
     case renameProject(ProjectRecord)
+    case projectSymbol(ProjectRecord)
 
     var id: String {
         switch self {
@@ -18,6 +19,7 @@ enum GeneralSheet: Identifiable {
         case .collectionAppearance(let c): "appearance-\(c.id)"
         case .deleteCollection(let c): "delete-\(c.id)"
         case .renameProject(let p): "rename-project-\(p.id)"
+        case .projectSymbol(let p): "project-symbol-\(p.id)"
         }
     }
 }
@@ -75,6 +77,50 @@ struct GeneralSheetView: View {
             RenameSheet(title: L("Rename project"), initial: project.name) {
                 model.renameProject(id: project.id, name: $0)
             }
+        case .projectSymbol(let project):
+            ProjectSymbolSheet(model: model, project: project)
         }
+    }
+}
+
+/// Changes a project's icon.
+struct ProjectSymbolSheet: View {
+    let model: CollectionsModel
+    let project: ProjectRecord
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var symbol: String
+    @State private var error: String?
+
+    init(model: CollectionsModel, project: ProjectRecord) {
+        self.model = model
+        self.project = project
+        _symbol = State(initialValue: project.symbol)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Icon of “\(project.name)”")).font(.headline)
+            SymbolPicker(selection: $symbol, tint: .accentColor)
+            if let error {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+            HStack {
+                Spacer()
+                Button(L("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(L("Save")) {
+                    guard symbol != project.symbol else { return dismiss() }
+                    if let failure = model.setProjectSymbol(id: project.id, symbol: symbol) {
+                        error = ErrorText.message(failure)
+                    } else {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
     }
 }

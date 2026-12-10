@@ -19,6 +19,7 @@
 "Calendar" = "Calendario";
 "Can't undo: this changed afterwards (for example, from Claude over MCP)." = "No se puede deshacer: esto cambió después (por ejemplo, desde Claude vía MCP).";
 "Cancel" = "Cancelar";
+"Change icon…" = "Cambiar icono…";
 "Change image…" = "Cambiar imagen…";
 "Choose a background image" = "Elige una imagen de fondo";
 "Collapse" = "Contraer";
@@ -43,6 +44,7 @@
 "Couldn't save the session" = "No se pudo guardar la sesión";
 "Create" = "Crear";
 "Customize this space" = "Personalizar este espacio";
+"Customize…" = "Personalizar…";
 "Dark" = "Oscuro";
 "Default reminder" = "Recordatorio por defecto";
 "Delete collection" = "Eliminar colección";
@@ -53,6 +55,7 @@
 "Expand" = "Expandir";
 "General" = "General";
 "Grain" = "Grano";
+"Icon of “%@”" = "Icono de «%@»";
 "Image…" = "Imagen…";
 "Intensity" = "Intensidad";
 "It has %lld projects. Choose the collection to move them to." = "Tiene %lld proyectos. Elige a qué colección moverlos.";
