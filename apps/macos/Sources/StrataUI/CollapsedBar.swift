@@ -11,12 +11,8 @@ struct CollapsedBar: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Button(action: onExpand) {
-                Image(systemName: "sidebar.left")
-            }
-            .buttonStyle(.plain)
-            .help(L("Show sidebar"))
-            .padding(.top, SidebarMetrics.topInset)
+            SidebarToggleButton(action: onExpand)
+                .padding(.top, SidebarMetrics.topInset + 6)
 
             let space = spaces.current
             let selected = model.currentView(for: space)
@@ -40,8 +36,11 @@ struct CollapsedBar: View {
                 .padding(.bottom, 14)
         }
         .foregroundStyle(.secondary)
-        .frame(width: Self.width)
+        .frame(width: Self.width - 8)
         .frame(maxHeight: .infinity)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 8)
+        .padding(.leading, 8)
         .background(SwipeCatcher { spaces.handle($0) })
     }
 }

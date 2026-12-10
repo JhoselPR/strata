@@ -23,7 +23,10 @@ struct SpaceSelector: View {
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: Self.height)
+        .frame(height: Self.height - 8)
+        .glassEffect(.regular, in: Capsule())
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
     }
 
     private func chip(_ space: Space) -> some View {

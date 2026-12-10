@@ -27,7 +27,7 @@
 "Collections" = "Colecciones";
 "Color" = "Color";
 "Color field" = "Campo de color";
-"Coming soon" = "Llega pronto";
+"Coming soon" = "Próximamente";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.";
 "Context" = "Contexto";
 "Copy" = "Copiar";
@@ -98,8 +98,8 @@
 "Restart now" = "Reiniciar ahora";
 "Restore" = "Restaurar";
 "Save" = "Guardar";
+"Search" = "Buscar";
 "Search symbols" = "Buscar símbolo";
-"Show sidebar" = "Mostrar barra lateral";
 "Show/Hide Sidebar" = "Mostrar/ocultar barra lateral";
 "Space" = "Espacio";
 "Start by creating a collection or a project" = "Empieza creando una colección o un proyecto";

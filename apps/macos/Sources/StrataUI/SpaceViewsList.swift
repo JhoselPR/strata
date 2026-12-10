@@ -5,6 +5,7 @@ import StrataKit
 struct SpaceViewsList: View {
     @Bindable var model: AppModel
     @Bindable var spaces: SpacesModel
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let space = spaces.current
@@ -24,7 +25,8 @@ struct SpaceViewsList: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(isSelected ? Color.primary.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(isSelected ? Color.white.opacity(scheme == .light ? 0.55 : 0.20) : .clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

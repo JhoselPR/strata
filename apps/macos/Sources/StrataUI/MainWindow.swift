@@ -10,6 +10,8 @@ struct MainWindow: View {
     @Bindable var theme: ThemeEditor
 
     @State private var sheet: GeneralSheet?
+    @State private var searchTaps = 0
+    @Environment(\.colorScheme) private var scheme
 
     private let inset: CGFloat = 8
     private let edgeZone: CGFloat = 8
@@ -24,6 +26,7 @@ struct MainWindow: View {
                     sidebarView
                 case .collapsed:
                     CollapsedBar(model: model, spaces: spaces, onExpand: { sidebar.toggle() })
+                        .environment(\.colorScheme, sidebarScheme)
                         .onHover { inside in if inside { sidebar.hoverEntered() } }
                 }
                 WorkArea(background: theme.draft.background, imagePath: theme.backgroundImagePath) {
@@ -47,15 +50,24 @@ struct MainWindow: View {
             }
 
             if sidebar.isPeeking {
+                // Its own copy of the gradient under the glass, so the text stays on the gradient.
                 sidebarView
-                    .background(ThemeBackground(theme: theme.draft))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .shadow(color: .black.opacity(0.25), radius: 14, x: 2, y: 0)
+                    .background(ThemeBackground(theme: theme.draft).opacity(0.88))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.2), radius: 14, x: 2, y: 0)
+                    .padding(.vertical, 8)
+                    .padding(.leading, 8)
                     .onHover { inside in if !inside { sidebar.hoverExited() } }
                     .transition(.move(edge: .leading))
             }
         }
         .animation(.easeOut(duration: 0.15), value: sidebar.isPeeking)
+        .toast(L("Coming soon"), trigger: searchTaps)
+        .background {
+            // ⌘K: search arrives with plan 4.
+            Button("") { searchTaps += 1 }.keyboardShortcut("k").hidden()
+        }
         .frame(minWidth: 640, minHeight: 400)
         .preferredColorScheme(colorScheme)
         .onAppear { theme.show(spaces.current) }
@@ -72,13 +84,21 @@ struct MainWindow: View {
         }
     }
 
+    /// The sidebar block takes the scheme its text needs on the gradient (spec §5.10).
+    private var sidebarScheme: ColorScheme {
+        theme.rendered(dark: scheme == .dark).darkText ? .light : .dark
+    }
+
     private var sidebarView: some View {
-        Sidebar(spaces: spaces, theme: theme, onPickerChange: { sidebar.holdPeek($0) }) {
+        Sidebar(spaces: spaces, theme: theme, dark: scheme == .dark,
+                onToggle: { sidebar.toggle() }, onSearch: { searchTaps += 1 },
+                onPickerChange: { sidebar.holdPeek($0) }) {
             SpaceViewsList(model: model, spaces: spaces)
         } content: {
             if spaces.current == .general {
                 CollectionTree(model: collections, spaces: spaces, sheet: $sheet)
             }
         }
+        .environment(\.colorScheme, sidebarScheme)
     }
 }

@@ -57,8 +57,9 @@ struct WorkBackground: View {
         case .none:
             Color(nsColor: .windowBackgroundColor)
         case .color(let stored):
-            ThemeColor(stored: stored).map { Color($0.rgb(dark: scheme == .dark)) }
-                ?? Color(nsColor: .windowBackgroundColor)
+            // Pushed for contrast like the sidebar, so the card's text stays readable.
+            ThemeColor(stored: stored).flatMap { Legibility.resolve([$0], intensity: 1, dark: scheme == .dark).shown.first }
+                .map { Color($0) } ?? Color(nsColor: .windowBackgroundColor)
         case .image:
             ImageBackground(path: imagePath)
         }
