@@ -61,6 +61,8 @@ struct StrataApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1200, height: 780)
         .commands {
+            // One window: no File ▸ New Window (⌘N) to duplicate it.
+            CommandGroup(replacing: .newItem) {}
             if let model, let spaces {
                 UndoCommands(model: model)
                 SidebarCommands(sidebar: sidebar)

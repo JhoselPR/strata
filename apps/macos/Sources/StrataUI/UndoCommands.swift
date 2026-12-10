@@ -4,50 +4,88 @@ import StrataKit
 
 /// Replaces the standard Undo/Redo menu items with labelled ones.
 ///
-/// While a text field is being edited and its own undo manager has something to undo,
-/// ⌘Z / ⇧⌘Z go to the field (the typing) instead of the core.
+/// ⌘Z / ⇧⌘Z undo the core only from the main window and never while a text field is
+/// being edited. Inside a sheet or a text field they go to what is in front (the typing)
+/// through the responder chain, and beep when that has nothing to undo, so they never
+/// undo an action hidden behind a modal.
 public struct UndoCommands: Commands {
     let model: AppModel
     /// Set by views that hold text fields (`editsText()`), so the items stay enabled for typing.
     @FocusedValue(\.editsText) private var editsText
+    private let keyWindow = KeyWindowWatcher.shared
 
     public init(model: AppModel) {
         self.model = model
     }
 
     public var body: some Commands {
+        // Same rule as the actions: in a sheet or a text field the items are about the typing.
+        let local = keyWindow.isSheet || editsText == true
         CommandGroup(replacing: .undoRedo) {
-            Button(model.undoLabel.map { "Deshacer \($0)" } ?? "Deshacer") { undo() }
+            Button(local ? "Deshacer" : model.undoLabel.map { "Deshacer \($0)" } ?? "Deshacer") { undo() }
                 .keyboardShortcut("z")
-                .disabled(model.undoLabel == nil && editsText != true)
-            Button(model.redoLabel.map { "Rehacer \($0)" } ?? "Rehacer") { redo() }
+                .disabled(!local && model.undoLabel == nil)
+            Button(local ? "Rehacer" : model.redoLabel.map { "Rehacer \($0)" } ?? "Rehacer") { redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(model.redoLabel == nil && editsText != true)
+                .disabled(!local && model.redoLabel == nil)
         }
     }
 
-    /// Undo manager of the key window's field editor, when a text field is being edited.
+    /// True when ⌘Z belongs to the core: the key window is not a sheet and no text is being edited.
     @MainActor
-    private static var fieldEditorUndoManager: UndoManager? {
-        (NSApp.keyWindow?.firstResponder as? NSText)?.undoManager
+    private static var routesToCore: Bool {
+        guard let window = NSApp.keyWindow else { return true }
+        return window.sheetParent == nil && !(window.firstResponder is NSText)
     }
 
     @MainActor
     private func undo() {
-        if Self.fieldEditorUndoManager?.canUndo == true {
-            NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
-        } else if model.undoLabel != nil {
-            model.undo()
+        if Self.routesToCore {
+            if model.undoLabel != nil { model.undo() }
+        } else {
+            Self.sendLocal("undo:") { $0.canUndo }
         }
     }
 
     @MainActor
     private func redo() {
-        if Self.fieldEditorUndoManager?.canRedo == true {
-            NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
-        } else if model.redoLabel != nil {
-            model.redo()
+        if Self.routesToCore {
+            if model.redoLabel != nil { model.redo() }
+        } else {
+            Self.sendLocal("redo:") { $0.canRedo }
         }
+    }
+
+    /// Sends `action` down the responder chain when the front undo manager can take it.
+    @MainActor
+    private static func sendLocal(_ action: String, when available: (UndoManager) -> Bool) {
+        if let manager = NSApp.keyWindow?.firstResponder?.undoManager, available(manager) {
+            NSApp.sendAction(Selector((action)), to: nil, from: nil)
+        } else {
+            NSSound.beep()
+        }
+    }
+}
+
+/// Whether the key window is a sheet, kept current so menu commands can follow it.
+@MainActor
+@Observable
+final class KeyWindowWatcher {
+    static let shared = KeyWindowWatcher()
+
+    private(set) var isSheet = false
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    private init() {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            })
+        }
+    }
+
+    private func update() {
+        isSheet = NSApp.keyWindow?.sheetParent != nil
     }
 }
 
@@ -67,8 +105,8 @@ extension View {
     ///
     /// Every view with a text field or text editor must use this (a sheet can apply it
     /// once at its root). Without it, when the core has nothing to undo the menu item is
-    /// disabled and ⌘Z never reaches the field; when the core does have something, the
-    /// item still routes to the field's own undo first.
+    /// disabled and ⌘Z never reaches the field. The action itself never undoes the core
+    /// while a field is edited or a sheet is in front.
     func editsText() -> some View {
         focusedValue(\.editsText, true)
     }
