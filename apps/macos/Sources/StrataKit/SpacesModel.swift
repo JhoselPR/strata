@@ -33,13 +33,21 @@ public final class SpacesModel {
     /// nil shows General's view.
     public private(set) var homeProject: String?
 
-    /// Shows a project's summary in Home. Ignores projects that are not active.
+    /// Shows a project's summary in Home. Ignores projects that are not active, and calls made
+    /// outside Home (a double click's second tap can arrive after the space opened).
     public func showInHome(_ projectId: String) {
-        guard app.projects.contains(where: { $0.id == projectId }) else { return }
+        guard current == .general, app.projects.contains(where: { $0.id == projectId }) else { return }
         homeProject = projectId
     }
 
     public func closeHomeSummary() { homeProject = nil }
+
+    /// Shows a view of the current space; in Home this closes a project's summary.
+    /// The one way in for the sidebar rows, the hidden bar and ⌘1–4.
+    public func showView(_ view: SpaceView) {
+        app.setView(view, for: current)
+        if current == .general { homeProject = nil }
+    }
 
     /// How far the sidebar is dragged toward a neighbour (`SpacePager.progress`), for the
     /// window's gradient; 0 when no drag is going on.

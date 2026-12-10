@@ -193,3 +193,44 @@ private func seed(_ app: AppModel) throws -> [String] {
     spaces.showInHome("nope")
     #expect(spaces.homeProject == nil)
 }
+
+@MainActor
+@Test func choosing_a_view_in_home_closes_the_summary() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.showInHome(ids[0])
+    spaces.showView(.backlog)
+    #expect(spaces.homeProject == nil)
+    #expect(app.currentView(for: .general) == .backlog)
+}
+
+@MainActor
+@Test func choosing_a_view_in_a_project_keeps_home_summary_alone() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    spaces.select(.project(id: ids[0]))
+    spaces.showView(.notes)
+    #expect(app.currentView(for: .project(id: ids[0])) == .notes)
+}
+
+@MainActor
+@Test func summary_is_only_shown_from_home() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let ids = try seed(app)
+    let spaces = SpacesModel(app: app)
+    // The second click of a double click may land after the space opened.
+    spaces.select(.project(id: ids[0]))
+    spaces.showInHome(ids[0])
+    #expect(spaces.homeProject == nil)
+    spaces.selectPrevious()
+    #expect(spaces.current == .general)
+    #expect(spaces.homeProject == nil)
+}

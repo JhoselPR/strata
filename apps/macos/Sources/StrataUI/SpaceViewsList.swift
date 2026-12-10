@@ -21,9 +21,8 @@ struct SpaceViewsList: View {
                 let isSelected = view == selected && !(space == .general && spaces.homeProject != nil)
                 Button {
                     withAnimation(Motion.move(Motion.viewSwitch, reduce: reduce)) {
-                        model.setView(view, for: space)
-                        // In Home, picking a view closes a project's summary.
-                        if space == .general { spaces.closeHomeSummary() }
+                        // In Home, picking a view also closes a project's summary.
+                        spaces.showView(view)
                     }
                 } label: {
                     HStack {

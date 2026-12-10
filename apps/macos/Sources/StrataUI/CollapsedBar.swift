@@ -21,8 +21,7 @@ struct CollapsedBar: View {
             VStack(spacing: 14) {
             ForEach(SpaceView.views(for: space)) { view in
                 Button {
-                    model.setView(view, for: space)
-                    if space == .general { spaces.closeHomeSummary() }
+                    spaces.showView(view)
                 } label: {
                     Image(systemName: view.symbol)
                         .foregroundStyle(view == selected ? Color.primary : Color.secondary)

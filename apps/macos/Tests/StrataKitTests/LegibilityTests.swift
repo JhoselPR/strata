@@ -70,3 +70,11 @@ private let black = RGB(r: 0, g: 0, b: 0), white = RGB(r: 255, g: 255, b: 255)
         }
     }
 }
+
+@Test func toggle_follows_the_card_when_the_sidebar_is_hidden() {
+    // Dark gradient (light sidebar text) over a light card: the button reads on the card.
+    #expect(Legibility.toggleDarkText(sidebarDarkText: false, overCard: true, cardBackground: .none, dark: false))
+    #expect(!Legibility.toggleDarkText(sidebarDarkText: true, overCard: true, cardBackground: .none, dark: true))
+    // Pinned or peeking: the button sits on the sidebar.
+    #expect(!Legibility.toggleDarkText(sidebarDarkText: false, overCard: false, cardBackground: .none, dark: false))
+}

@@ -21,7 +21,7 @@ public struct ViewCommands: Commands {
                 Button(view.title) {
                     let current = SpaceView.shortcutViews(for: spaces.current)
                     guard current.indices.contains(index) else { return }
-                    model.setView(current[index], for: spaces.current)
+                    spaces.showView(current[index])
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }

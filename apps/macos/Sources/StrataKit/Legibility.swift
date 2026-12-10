@@ -3,6 +3,19 @@ import Foundation
 /// Text contrast over a theme (spec §5.6.7): the text picks dark or light, and when even
 /// that falls under 4.5:1 the colours are pushed away from the text only for display.
 public enum Legibility {
+    /// Whether the card's text is dark: a colour background decides, otherwise the mode.
+    public static func cardDarkText(background: BackgroundRecord, dark: Bool) -> Bool {
+        guard case .color(let stored) = background, let c = ThemeColor(stored: stored) else { return !dark }
+        return resolve([c], intensity: 1, dark: dark).darkText
+    }
+
+    /// Whether the fixed sidebar button draws dark: over the card when the sidebar is hidden
+    /// (no peek), over the sidebar's gradient otherwise.
+    public static func toggleDarkText(sidebarDarkText: Bool, overCard: Bool,
+                                      cardBackground: BackgroundRecord, dark: Bool) -> Bool {
+        overCard ? cardDarkText(background: cardBackground, dark: dark) : sidebarDarkText
+    }
+
     public static let minimum = 4.5
     /// Secondary text (macOS's secondary label) is the ink at about half opacity; it needs 3:1.
     public static let secondaryAlpha = 0.5

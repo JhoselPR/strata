@@ -86,7 +86,7 @@ struct MainWindow: View {
         // The sidebar button: one, fixed next to the traffic lights, above every sidebar mode.
         .overlay(alignment: .topLeading) {
             SidebarToggleButton(action: { sidebar.toggle() })
-                .environment(\.colorScheme, sidebarScheme)
+                .environment(\.colorScheme, toggleScheme)
                 .position(SidebarMetrics.togglePosition)
                 .ignoresSafeArea(.container, edges: .top)
         }
@@ -131,6 +131,13 @@ struct MainWindow: View {
     /// The sidebar block takes the scheme its text needs on the gradient (spec §5.10).
     private var sidebarScheme: ColorScheme {
         theme.rendered(dark: scheme == .dark).darkText ? .light : .dark
+    }
+
+    /// Hidden sidebar without a peek: the button sits on the card, so it reads on the card.
+    private var toggleScheme: ColorScheme {
+        Legibility.toggleDarkText(sidebarDarkText: sidebarScheme == .light,
+                                  overCard: sidebar.mode == .collapsed && !sidebar.isPeeking,
+                                  cardBackground: theme.draft.background, dark: scheme == .dark) ? .light : .dark
     }
 
     private var sidebarView: some View {
