@@ -30,7 +30,7 @@ public final class AppModel {
     /// Number of reloads done so far (for tests).
     public private(set) var reloadCount = 0
 
-    @ObservationIgnored private var reloadObservers: [() -> Void] = []
+    @ObservationIgnored private var reloadObservers: [@MainActor () -> Void] = []
     @ObservationIgnored private var lastVersion: Int64 = 0
 
     public init(dataDir: URL) throws {
@@ -38,10 +38,11 @@ public final class AppModel {
         reload()
     }
 
-    /// Test seam: runs inside `reload()` so tests can simulate a failing reload.
-    @ObservationIgnored var reloadHook: (() throws -> Void)?
-    /// Message of the failure already shown, so a persistent cause alerts only once.
-    @ObservationIgnored private var reportedFailure: String?
+    /// The reads a reload makes, in order (for the test seam).
+    enum ReloadStep { case collections, projects, archivedProjects, labels }
+
+    /// Test seam: runs before each read of `reload()` so tests can simulate a failing reload.
+    @ObservationIgnored var reloadHook: ((ReloadStep) throws -> Void)?
 
     /// The remembered view of a space, or its default the first time.
     public func currentView(for space: Space) -> SpaceView {
@@ -54,45 +55,53 @@ public final class AppModel {
     }
 
     /// Registers a callback run after every successful reload, once the lists are updated.
-    public func addReloadObserver(_ observer: @escaping () -> Void) {
+    public func addReloadObserver(_ observer: @escaping @MainActor () -> Void) {
         reloadObservers.append(observer)
     }
 
+    /// Reads every list, then updates them all at once. A failure changes nothing and
+    /// leaves the version unrecorded, so the next `refreshIfChanged` tries again (the
+    /// alert shows once per cause).
     public func reload() {
         do {
             // Read the version first: a write landing mid-reload is picked up on the next tick.
-            // It is recorded before the lists so a failing reload is not retried until the next change.
-            lastVersion = try store.dataVersion()
-            try reloadHook?()
-            collections = try store.listCollections()
-            projects = try store.listProjects(includeArchived: false)
-            archivedProjects = try store.listArchivedProjects()
-            undoLabel = try store.undoLabel()
-            redoLabel = try store.redoLabel()
+            let version = try store.dataVersion()
+            try reloadHook?(.collections)
+            let collections = try store.listCollections()
+            try reloadHook?(.projects)
+            let projects = try store.listProjects(includeArchived: false)
+            try reloadHook?(.archivedProjects)
+            let archivedProjects = try store.listArchivedProjects()
+            try reloadHook?(.labels)
+            let undoLabel = try store.undoLabel()
+            let redoLabel = try store.redoLabel()
+
+            self.collections = collections
+            self.projects = projects
+            self.archivedProjects = archivedProjects
+            self.undoLabel = undoLabel
+            self.redoLabel = redoLabel
+            lastVersion = version
             reloadCount += 1
+            clearLoadFailure(source: Self.reloadSource)
             reloadObservers.forEach { $0() }
-            reportedFailure = nil
         } catch {
-            reportFailure(error)
+            reportReloadFailure(error)
         }
     }
 
-    private func reportFailure(_ error: Error) {
-        let text = ErrorText.message(error)
-        guard text != reportedFailure else { return }
-        // An alert already on screen is not replaced; the failure stays unreported
-        // so it is retried on the next occurrence.
-        guard alert == nil else { return }
-        reportedFailure = text
-        alert = AppAlert(title: "No se pudo cargar", message: text)
+    private static let reloadSource = "reload"
+
+    private func reportReloadFailure(_ error: Error) {
+        reportLoadFailure(error, source: Self.reloadSource, title: "No se pudo cargar")
     }
 
     /// Message of the last failure shown per source (e.g. the project header), so a
     /// persistent cause alerts once until the source succeeds again.
     @ObservationIgnored private var reportedBySource: [String: String] = [:]
 
-    /// Alerts about a load failure from a secondary source, once per cause and never
-    /// over an alert already showing.
+    /// Alerts about a load failure, once per cause and never over an alert already
+    /// showing (a failure kept quiet that way alerts on a later occurrence).
     public func reportLoadFailure(_ error: Error, source: String, title: String) {
         let text = ErrorText.message(error)
         guard reportedBySource[source] != text, alert == nil else { return }
@@ -110,7 +119,7 @@ public final class AppModel {
             let v = try store.dataVersion()
             guard v != lastVersion else { return }
         } catch {
-            reportFailure(error)
+            reportReloadFailure(error)
             return
         }
         reload()

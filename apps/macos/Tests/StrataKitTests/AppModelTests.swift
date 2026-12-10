@@ -84,7 +84,7 @@ private func tempDir() -> URL {
     let model = try AppModel(dataDir: dir)
     let other = try StrataStore.openAsAgent(dataDir: dir.path)
     struct Boom: Error {}
-    model.reloadHook = { throw Boom() }
+    model.reloadHook = { _ in throw Boom() }
     _ = try other.createCollection(name: "A", symbol: "tray", color: "#112233")
     model.refreshIfChanged()
     let first = model.alert
@@ -101,9 +101,56 @@ private func tempDir() -> URL {
     model.reloadHook = nil
     model.reload()
     #expect(model.collections.count == 2)
-    model.reloadHook = { throw Boom() }
+    model.reloadHook = { _ in throw Boom() }
     model.reload()
     #expect(model.alert != nil)
+}
+
+@MainActor
+@Test func failed_reload_changes_nothing_and_is_retried() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = try AppModel(dataDir: dir)
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    let a = try other.createCollection(name: "A", symbol: "tray", color: "#112233")
+    _ = try other.createProject(collectionId: a.id, name: "Uno", key: "UNO", symbol: "folder")
+    model.refreshIfChanged()
+    #expect(model.collections.count == 1)
+    #expect(model.projects.count == 1)
+    var observed = 0
+    model.addReloadObserver { observed += 1 }
+
+    // Only the archived-projects read fails: nothing the reload read before it may land.
+    struct Boom: Error {}
+    model.reloadHook = { step in if step == .archivedProjects { throw Boom() } }
+    let b = try other.createCollection(name: "B", symbol: "tray", color: "#112233")
+    _ = try other.createProject(collectionId: b.id, name: "Dos", key: "DOS", symbol: "folder")
+    model.refreshIfChanged()
+    #expect(model.collections.count == 1)
+    #expect(model.projects.count == 1)
+    #expect(observed == 0)
+    #expect(model.alert != nil)
+
+    // The next tick retries without any new change.
+    model.alert = nil
+    model.reloadHook = nil
+    model.refreshIfChanged()
+    #expect(model.collections.count == 2)
+    #expect(model.projects.count == 2)
+    #expect(observed == 1)
+    #expect(model.alert == nil)
+}
+
+@MainActor
+@Test func reload_observers_are_main_actor_and_see_updated_lists() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = try AppModel(dataDir: dir)
+    var seen: [Int] = []
+    let observer: @MainActor () -> Void = { seen.append(model.collections.count) }
+    model.addReloadObserver(observer)
+    model.perform { _ = try $0.createCollection(name: "A", symbol: "tray", color: "#112233") }
+    #expect(seen == [1])
 }
 
 @Test func data_directory_resolution() throws {
