@@ -51,3 +51,16 @@ private func strings(_ lang: String) throws -> [String: String] {
     #expect(ErrorText.message(StrataError.Validation(code: "field.empty", args: ["name"], message: "name cannot be empty"), bundle: es)
             == "name no puede estar vacío")
 }
+
+/// The catalog ships in the app's Contents/Resources; SwiftPM's own accessor only looks at
+/// the .app root and the build folder, which does not exist on another Mac.
+@Test func catalog_is_found_in_app_resources() throws {
+    let app = FileManager.default.temporaryDirectory.appendingPathComponent("T-\(UUID().uuidString).app")
+    let resources = app.appendingPathComponent("Contents/Resources")
+    let catalog = resources.appendingPathComponent("Strata_StrataKit.bundle")
+    try FileManager.default.createDirectory(at: catalog, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: app) }
+    let found = Strings.resourceBundle(resourceURL: resources)
+    #expect(found?.bundleURL.standardizedFileURL == catalog.standardizedFileURL)
+    #expect(Strings.resourceBundle(resourceURL: app.appendingPathComponent("missing")) == nil)
+}

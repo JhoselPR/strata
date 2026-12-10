@@ -93,3 +93,38 @@ private func seed(_ app: AppModel) throws -> [String] {
     #expect(app.projects.contains { $0.id == ids[0] })
     #expect(spaces.current == .general)
 }
+
+/// A swipe lands at the end of its animation; input during it must not step twice or late.
+@MainActor
+@Test func input_during_a_landing_settles_it_first() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    _ = try seed(app)
+    let spaces = SpacesModel(app: app)
+    let order = spaces.ordered
+    spaces.pageProgress = -1
+    let token = spaces.beginLanding(.next)
+    spaces.selectNext() // ⌃⌘→ while the rail is still sliding
+    #expect(spaces.current == order[2])
+    #expect(spaces.pageProgress == 0)
+    spaces.land(token) // the animation's completion arrives late
+    #expect(spaces.current == order[2])
+}
+
+@MainActor
+@Test func landing_switches_once_and_tells_the_theme() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    _ = try seed(app)
+    let spaces = SpacesModel(app: app)
+    var shown: [Space] = []
+    spaces.onShow = { shown.append($0) }
+    let token = spaces.beginLanding(.next)
+    spaces.settle() // a new gesture begins
+    #expect(spaces.current == spaces.ordered[1])
+    spaces.land(token)
+    #expect(spaces.current == spaces.ordered[1])
+    #expect(shown == [spaces.ordered[1]])
+}

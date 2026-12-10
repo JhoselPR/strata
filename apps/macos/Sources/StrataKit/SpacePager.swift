@@ -16,6 +16,8 @@ public struct SpacePager: Sendable {
     public static let commitFraction: CGFloat = 0.3
     /// Speed (pt/s) that changes space whatever the distance.
     public static let flickVelocity: CGFloat = 600
+    /// Share of the width a flick must have moved in its own direction.
+    public static let flickTravel: CGFloat = 0.05
     /// Distance the mouse must move before a drag starts, so clicks stay clicks.
     public static let mouseSlop: CGFloat = 8
 
@@ -60,7 +62,10 @@ public struct SpacePager: Sendable {
         defer { begin() }
         guard axis == .horizontal else { return nil }
         let step: SwipeStep?
-        if abs(velocityX) >= Self.flickVelocity, progress == 0 || (velocityX < 0) == (progress < 0) {
+        // A flick must also have travelled a little its own way: going out and coming back
+        // to the start while still moving is a cancel, not a step the other way.
+        if abs(velocityX) >= Self.flickVelocity, abs(progress) >= Self.flickTravel,
+           (velocityX < 0) == (progress < 0) {
             step = velocityX < 0 ? .next : .previous
         } else if abs(progress) >= Self.commitFraction {
             step = progress < 0 ? .next : .previous

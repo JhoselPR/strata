@@ -60,3 +60,20 @@ private func pager(previous: Bool = true, next: Bool = true) -> SpacePager {
     p.drag(deltaX: -900, deltaY: 0)
     #expect(p.progress == -1)
 }
+
+@Test func returning_to_the_start_never_flicks() {
+    var p = pager()
+    p.drag(deltaX: -100, deltaY: 0)
+    p.drag(deltaX: 100, deltaY: 0)
+    #expect(p.end(velocityX: 900) == nil)
+    var q = pager()
+    q.drag(deltaX: -80, deltaY: 0)
+    q.drag(deltaX: 85, deltaY: 0) // just past the start, still moving right
+    #expect(q.end(velocityX: 900) == nil)
+}
+
+@Test func a_flick_needs_some_travel_its_way() {
+    var p = pager()
+    p.drag(deltaX: -20, deltaY: 0) // ~8 % of the width
+    #expect(p.end(velocityX: -800) == .next)
+}

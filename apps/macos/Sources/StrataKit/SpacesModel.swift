@@ -7,7 +7,17 @@ import Observation
 public final class SpacesModel {
     private let app: AppModel
     /// The selected space. Reset to General as soon as its project disappears.
-    public private(set) var current: Space = .general
+    public private(set) var current: Space = .general {
+        didSet { if current != oldValue { onShow?(current) } }
+    }
+
+    /// Told as soon as the current space changes, in the same update (the window's theme
+    /// follows it, so a swipe's landing never shows the old gradient for a frame).
+    @ObservationIgnored public var onShow: ((Space) -> Void)?
+
+    /// A swipe's step waiting for its animation to finish, and the token of that landing.
+    public private(set) var pendingStep: SwipeStep?
+    @ObservationIgnored private var landingToken = 0
 
     public init(app: AppModel) {
         self.app = app
@@ -42,11 +52,33 @@ public final class SpacesModel {
 
     /// Ignores spaces that do not exist.
     public func select(_ space: Space) {
+        settle()
         if ordered.contains(space) { current = space }
     }
 
-    public func selectNext() { move(by: 1) }
-    public func selectPrevious() { move(by: -1) }
+    public func selectNext() { settle(); move(by: 1) }
+    public func selectPrevious() { settle(); move(by: -1) }
+
+    /// A swipe committed `step` and its rail is sliding there; returns the token `land` needs.
+    public func beginLanding(_ step: SwipeStep) -> Int {
+        landingToken += 1
+        pendingStep = step
+        return landingToken
+    }
+
+    /// The landing's animation finished: switch space and put the rail back at rest.
+    /// Does nothing if that landing was already settled by newer input.
+    public func land(_ token: Int) {
+        guard token == landingToken, let step = pendingStep else { return }
+        pendingStep = nil
+        pageProgress = 0
+        move(by: step == .next ? 1 : -1)
+    }
+
+    /// Finishes a landing still in flight at once (new input arrived: a gesture, a key, a click).
+    public func settle() {
+        if pendingStep != nil { land(landingToken) }
+    }
 
     public func handle(_ step: SwipeStep) {
         switch step {

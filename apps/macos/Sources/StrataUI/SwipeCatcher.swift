@@ -48,6 +48,8 @@ struct SwipeCatcher: NSViewRepresentable {
         /// Timestamp of the last event a catcher took: the peeked sidebar lies over
         /// the collapsed bar, and one event must count once.
         private static var lastTaken: TimeInterval = -1
+        /// A pause longer than this before lifting makes the last speed stale.
+        static let staleVelocity: TimeInterval = 0.08
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -65,6 +67,15 @@ struct SwipeCatcher: NSViewRepresentable {
         func stopMonitoring() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            cancelGesture()
+        }
+
+        /// Ends a gesture that will never see its `.ended` (the catcher went away or hid),
+        /// so the rail goes back to rest.
+        func cancelGesture() {
+            guard pager != nil else { return }
+            pager = nil
+            if let onEnd { onEnd(nil) } else { onProgress(0) }
         }
 
         /// True when the event was a horizontal swipe step and must not go further.
@@ -75,6 +86,7 @@ struct SwipeCatcher: NSViewRepresentable {
 
         /// Feeds a scroll over this window to the swipe; true when it must not go further.
         func take(_ sample: ScrollSample) -> Bool {
+            if isHiddenOrHasHiddenAncestor { cancelGesture() }
             guard !isHiddenOrHasHiddenAncestor, sample.timestamp != Self.lastTaken,
                   visibleRect.contains(convert(sample.locationInWindow, from: nil)) else { return false }
             Self.lastTaken = sample.timestamp
@@ -90,6 +102,8 @@ struct SwipeCatcher: NSViewRepresentable {
                 feed(sample)
             case .ended:
                 if var p = pager {
+                    // Fingers that rested before lifting carry no speed.
+                    if let last = lastTime, sample.timestamp - last > Self.staleVelocity { velocityX = 0 }
                     let step = p.end(velocityX: velocityX)
                     pager = nil
                     if let onEnd {

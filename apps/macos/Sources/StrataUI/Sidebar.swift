@@ -53,7 +53,7 @@ struct Sidebar<Page: View>: View {
                 }
             }
             // Swipes are caught above the selector only, so its own row can scroll.
-            .background(SwipeCatcher(makePager: { SidebarRail<EmptyView>.pager(for: spaces) },
+            .background(SwipeCatcher(makePager: { spaces.settle(); return SidebarRail<EmptyView>.pager(for: spaces) },
                                      onProgress: { spaces.pageProgress = $0 },
                                      onEnd: { SidebarRail<EmptyView>.finish($0, spaces: spaces, reduce: reduce) }))
 

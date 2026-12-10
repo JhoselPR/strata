@@ -9,6 +9,8 @@ struct SidebarRail<Page: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var mousePager: SpacePager?
+    /// Resets by itself when the drag ends or is cancelled (SwiftUI skips onEnded on cancel).
+    @GestureState private var dragging = false
     @State private var lastTranslation: CGFloat = 0
 
     private var width: CGFloat { SidebarMetrics.width }
@@ -38,8 +40,10 @@ struct SidebarRail<Page: View>: View {
         // Mouse: drag the content sideways. Clicks never start it (slop), nor vertical drags.
         .highPriorityGesture(
             DragGesture(minimumDistance: SpacePager.mouseSlop)
+                .updating($dragging) { _, state, _ in state = true }
                 .onChanged { value in
                     if mousePager == nil {
+                        spaces.settle()
                         mousePager = Self.pager(for: spaces)
                         mousePager?.begin()
                         lastTranslation = 0
@@ -57,6 +61,15 @@ struct SidebarRail<Page: View>: View {
                     Self.finish(step, spaces: spaces, reduce: reduce)
                 }
         )
+        // A drag cut short (the sidebar hid, a sheet opened) never reaches onEnded.
+        .onChange(of: dragging) { _, now in if !now { cancelMouseDrag() } }
+        .onDisappear { cancelMouseDrag() }
+    }
+
+    private func cancelMouseDrag() {
+        guard mousePager != nil else { return }
+        mousePager = nil
+        Self.finish(nil, spaces: spaces, reduce: reduce)
     }
 
     /// A pager for one gesture, knowing which neighbours exist right now.
@@ -72,15 +85,16 @@ struct SidebarRail<Page: View>: View {
             withAnimation(spring) { spaces.pageProgress = 0 }
             return
         }
+        let token = spaces.beginLanding(step)
         withAnimation(spring, completionCriteria: .logicallyComplete) {
             spaces.pageProgress = step == .next ? -1 : 1
         } completion: {
-            // The rail is already on the neighbour: it snaps back to 0 as the page swaps,
-            // while the work area crossfades to the new space.
+            // The rail already shows the neighbour and the window its gradient: switch space,
+            // theme and rail together, without animation, so nothing jumps. Newer input may
+            // have settled this landing already; then this does nothing.
             var still = Transaction()
             still.disablesAnimations = true
-            withTransaction(still) { spaces.pageProgress = 0 }
-            withAnimation(Motion.contentCrossfade) { spaces.handle(step) }
+            withTransaction(still) { spaces.land(token) }
         }
     }
 }

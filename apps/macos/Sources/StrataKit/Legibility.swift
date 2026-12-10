@@ -4,6 +4,9 @@ import Foundation
 /// that falls under 4.5:1 the colours are pushed away from the text only for display.
 public enum Legibility {
     public static let minimum = 4.5
+    /// Secondary text (macOS's secondary label) is the ink at about half opacity; it needs 3:1.
+    public static let secondaryAlpha = 0.5
+    public static let secondaryMinimum = 3.0
     static let lightBase = RGB(r: 246, g: 245, b: 249)
     static let darkBase = RGB(r: 28, g: 28, b: 32)
     static let darkInk = RGB(r: 29, g: 29, b: 31)
@@ -55,13 +58,24 @@ public enum Legibility {
         let darkText = ratio(avg, darkInk) >= ratio(avg, white)
         let ink = text(darkText: darkText), away = darkText ? white : black
         var adjusted = false
-        var steps = 0
-        while ratio(average(shown), ink) < minimum, steps < 40 {
-            shown = shown.map { $0.mixed(with: away, 0.05) }
-            adjusted = true
-            steps += 1
+        // Text runs over every part of the gradient: each stop is pushed on its own until it
+        // reads for primary and secondary text.
+        shown = shown.map { stop in
+            var stop = stop
+            var steps = 0
+            while !reads(stop, ink: ink), steps < 60 {
+                stop = stop.mixed(with: away, 0.05)
+                adjusted = true
+                steps += 1
+            }
+            return stop
         }
         return Result(darkText: darkText, shown: shown, adjusted: adjusted)
+    }
+
+    /// Primary text at 4.5:1 and secondary text (the ink at half opacity) at 3:1.
+    static func reads(_ stop: RGB, ink: RGB) -> Bool {
+        ratio(stop, ink) >= minimum && ratio(stop, stop.mixed(with: ink, secondaryAlpha)) >= secondaryMinimum
     }
 
     /// An exact colour outside the mode's comfortable range: luminance under 0.25 in light

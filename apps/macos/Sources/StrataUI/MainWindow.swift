@@ -87,8 +87,12 @@ struct MainWindow: View {
         }
         .frame(minWidth: 640, minHeight: 400)
         .preferredColorScheme(colorScheme)
-        .onAppear { theme.show(spaces.current) }
-        .onChange(of: spaces.current) { _, space in theme.show(space) }
+        .onAppear {
+            theme.show(spaces.current)
+            // The theme follows the space in the same update (a swipe's landing never shows
+            // the old gradient for a frame).
+            spaces.onShow = { [theme] in theme.show($0) }
+        }
         .sheet(item: $sheet) { GeneralSheetView(sheet: $0, model: collections) }
     }
 

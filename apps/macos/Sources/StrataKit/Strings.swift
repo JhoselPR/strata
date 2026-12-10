@@ -3,12 +3,21 @@ import Foundation
 /// The app's text catalog (`en.lproj` / `es.lproj` in StrataKit). Every visible
 /// string goes through `L`, so the UI follows the language macOS picked for the app.
 public enum Strings {
-    /// The catalog bundle; the language is chosen by the system at launch.
-    public static var bundle: Bundle { .module }
+    /// The catalog bundle; the language is chosen by the system at launch. In the app it is
+    /// the copy in Contents/Resources (SwiftPM's `.module` only looks at the .app root and at
+    /// this machine's build folder); in tests and `swift run`, `.module`.
+    public static let bundle: Bundle = resourceBundle(resourceURL: Bundle.main.resourceURL) ?? .module
+
+    /// The catalog bundle inside `resourceURL`, if it is there.
+    static func resourceBundle(resourceURL: URL?) -> Bundle? {
+        guard let url = resourceURL?.appendingPathComponent("Strata_StrataKit.bundle"),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return Bundle(url: url)
+    }
 
     /// The catalog for one language (`"en"`, `"es"`), for tests and previews.
     public static func bundle(for language: String) -> Bundle? {
-        Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
+        bundle.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
     }
 
     /// The text for `key` in `bundle`, or nil when the catalog has no such key.

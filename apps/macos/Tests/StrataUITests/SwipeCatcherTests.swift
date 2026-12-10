@@ -82,4 +82,47 @@ struct SwipeCatcherTests {
         #expect(steps.isEmpty)
         #expect(!consumed.contains(true))
     }
+
+    /// A quick move, a pause, then lifting: the speed of the move is stale and must not flick.
+    @Test func a_pause_before_lifting_is_not_a_flick() {
+        var steps: [SwipeStep] = []
+        catcher.onStep = { steps.append($0) }
+        Self.clock += 1
+        let t = Self.clock
+        let samples = [ScrollSample(location: NSPoint(x: 100, y: 200), phase: .began, deltaX: 0, deltaY: 0, timestamp: t),
+                       ScrollSample(location: NSPoint(x: 100, y: 200), phase: .changed, deltaX: -30, deltaY: 0, timestamp: t + 0.01),
+                       ScrollSample(location: NSPoint(x: 100, y: 200), phase: .ended, deltaX: 0, deltaY: 0, timestamp: t + 0.5)]
+        Self.clock += 1
+        for sample in samples { _ = catcher.take(sample) }
+        #expect(steps.isEmpty)
+    }
+
+    /// A catcher that goes away mid-gesture hands the rail back to rest.
+    @Test func stopping_mid_gesture_ends_it() {
+        var ends: [SwipeStep?] = []
+        catcher.onEnd = { ends.append($0) }
+        let samples = gesture(dx: -150).prefix(3)
+        for sample in samples { _ = catcher.take(sample) }
+        catcher.stopMonitoring()
+        #expect(ends.count == 1)
+        #expect(ends.first! == nil)
+    }
+}
+
+/// The shared colour panel must let go of a theme colour when its popover goes away.
+@MainActor
+@Test func color_panel_link_lets_go_on_close() {
+    let link = ColorPanelLink()
+    var changes: [String] = []
+    var commits = 0
+    link.open(initial: "#336699", onChange: { changes.append($0) }, onCommit: { commits += 1 })
+    link.receive(hex: "#123456")
+    link.close()
+    #expect(changes == ["#123456"])
+    #expect(commits == 1) // the pending change is saved, once
+    #expect(!link.isLinked)
+    link.receive(hex: "#654321") // a late panel event after close
+    #expect(changes == ["#123456"])
+    #expect(commits == 1)
+    #expect(!NSColorPanel.shared.isVisible)
 }

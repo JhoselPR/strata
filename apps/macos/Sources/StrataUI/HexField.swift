@@ -45,6 +45,8 @@ struct HexField: View {
                 .help(L("Open the macOS color picker"))
         }
         .onAppear { text = shownHex }
+        // The panel is shared and outlives the popover: save what it changed and let go.
+        .onDisappear { panel.close() }
         // The code follows the colour (drags, undo, the panel) unless an edit is pending.
         .onChange(of: shownHex) { if !editing { text = shownHex } }
     }
@@ -58,6 +60,8 @@ final class ColorPanelLink: NSObject {
     private var onCommit: (() -> Void)?
     private var pending: DispatchWorkItem?
     private var closeObserver: NSObjectProtocol?
+    /// A change came in since the last commit.
+    private var dirty = false
 
     func open(initial hex: String, onChange: @escaping (String) -> Void, onCommit: @escaping () -> Void) {
         self.onChange = onChange
@@ -76,9 +80,19 @@ final class ColorPanelLink: NSObject {
         p.orderFront(nil)
     }
 
+    /// True while the panel drives this link's colour.
+    var isLinked: Bool { onChange != nil }
+
     @objc private func changed(_ sender: NSColorPanel) {
         guard let c = sender.color.usingColorSpace(.sRGB) else { return }
-        onChange?(RGB(r: c.redComponent * 255, g: c.greenComponent * 255, b: c.blueComponent * 255).hex)
+        receive(hex: RGB(r: c.redComponent * 255, g: c.greenComponent * 255, b: c.blueComponent * 255).hex)
+    }
+
+    /// A colour from the panel; ignored once the link is closed.
+    func receive(hex: String) {
+        guard let onChange else { return }
+        onChange(hex)
+        dirty = true
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.flush() }
         pending = work
@@ -88,6 +102,21 @@ final class ColorPanelLink: NSObject {
     private func flush() {
         pending?.cancel()
         pending = nil
-        onCommit?()
+        if dirty { onCommit?() }
+        dirty = false
+    }
+
+    /// Saves a pending change, unhooks the shared panel and hides it.
+    func close() {
+        guard isLinked else { return }
+        flush()
+        onChange = nil
+        onCommit = nil
+        if let o = closeObserver { NotificationCenter.default.removeObserver(o) }
+        closeObserver = nil
+        let p = NSColorPanel.shared
+        p.setTarget(nil)
+        p.setAction(nil)
+        p.orderOut(nil)
     }
 }
