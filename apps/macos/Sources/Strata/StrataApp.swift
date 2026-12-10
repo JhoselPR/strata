@@ -1,19 +1,38 @@
 import SwiftUI
+import StrataKit
 import StrataUI
 
 @main
 struct StrataApp: App {
-    private let dataDir: URL = {
-        if let path = ProcessInfo.processInfo.environment["STRATA_DATA_DIR"], !path.isEmpty {
-            return URL(fileURLWithPath: path)
+    private let model: AppModel?
+    private let openError: String?
+
+    init() {
+        let dir = DataDirectory.resolve(
+            env: ProcessInfo.processInfo.environment,
+            home: FileManager.default.homeDirectoryForCurrentUser
+        )
+        do {
+            model = try AppModel(dataDir: dir)
+            openError = nil
+        } catch {
+            model = nil
+            openError = ErrorText.message(error)
         }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Strata")
-    }()
+    }
 
     var body: some Scene {
         WindowGroup {
-            RootView(dataDir: dataDir)
+            if let model {
+                RootView(model: model)
+            } else {
+                OpenErrorView(message: openError ?? "")
+            }
+        }
+        .commands {
+            if let model {
+                UndoCommands(model: model)
+            }
         }
     }
 }
