@@ -1,7 +1,8 @@
 import SwiftUI
 import StrataKit
 
-/// Menu commands ⌘1–4 that switch the current space's view.
+/// Commands ⌘1–4 that switch the current space's view, in the system View menu below
+/// the sidebar toggle.
 public struct ViewCommands: Commands {
     let model: AppModel
     let spaces: SpacesModel
@@ -12,7 +13,8 @@ public struct ViewCommands: Commands {
     }
 
     public var body: some Commands {
-        CommandMenu("Vista") {
+        CommandGroup(after: .sidebar) {
+            Divider()
             // The titles follow the menu rebuild; the action reads the current space itself.
             let views = SpaceView.shortcutViews(for: spaces.current)
             ForEach(Array(views.enumerated()), id: \.offset) { index, view in

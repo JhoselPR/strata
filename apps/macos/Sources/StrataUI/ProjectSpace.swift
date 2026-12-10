@@ -10,7 +10,9 @@ struct ProjectSpace: View {
         let space = Space.project(id: project.id)
         let current = model.currentView(for: space)
         VStack(spacing: 0) {
+            // A new identity per project, so the previous header (and its links) never shows.
             ProjectHeader(model: model, project: project)
+                .id(project.id)
             HStack(spacing: 4) {
                 ForEach(Array(SpaceView.shortcutViews(for: space).enumerated()), id: \.element) { index, view in
                     Button { model.setView(view, for: space) } label: {

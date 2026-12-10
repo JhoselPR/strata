@@ -179,7 +179,7 @@ private struct CollectionRow: View {
     }
 }
 
-/// Project inside a collection. Double-click opens its space. A drop on it goes to its collection.
+/// Project inside a collection. A click opens its space. A drop on it goes to its collection.
 private struct ProjectRow: View {
     let project: ProjectRecord
     let isCurrent: Bool
@@ -213,7 +213,7 @@ private struct ProjectRow: View {
             in: RoundedRectangle(cornerRadius: 6)
         )
         .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: onOpen)
+        .onTapGesture(perform: onOpen)
         .draggable(TreeItem(kind: .project, id: project.id)) {
             Label(project.name, systemImage: SpaceSymbol.name(project.symbol))
         }
