@@ -45,6 +45,8 @@ struct ProjectSheet: View {
                     TextField("Clave", text: keyBinding)
                     if let keyError {
                         Text(keyError).font(.callout).foregroundStyle(.red)
+                    } else if key.isEmpty {
+                        Text("Escribe una clave de 2 a 4 letras").font(.callout).foregroundStyle(.secondary)
                     }
                 }
 

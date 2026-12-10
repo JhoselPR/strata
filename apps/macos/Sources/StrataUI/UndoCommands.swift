@@ -64,6 +64,11 @@ extension FocusedValues {
 
 extension View {
     /// Marks a view holding text fields, so ⌘Z stays available for undoing typing.
+    ///
+    /// Every view with a text field or text editor must use this (a sheet can apply it
+    /// once at its root). Without it, when the core has nothing to undo the menu item is
+    /// disabled and ⌘Z never reaches the field; when the core does have something, the
+    /// item still routes to the field's own undo first.
     func editsText() -> some View {
         focusedValue(\.editsText, true)
     }

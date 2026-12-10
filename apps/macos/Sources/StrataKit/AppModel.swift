@@ -20,6 +20,8 @@ public final class AppModel {
     public let store: StrataStore
     public private(set) var collections: [CollectionRecord] = []
     public private(set) var projects: [ProjectRecord] = []
+    /// Archived projects, most recently archived first.
+    public private(set) var archivedProjects: [ProjectRecord] = []
     public private(set) var undoLabel: String?
     public private(set) var redoLabel: String?
     public var alert: AppAlert?
@@ -52,6 +54,7 @@ public final class AppModel {
             try reloadHook?()
             collections = try store.listCollections()
             projects = try store.listProjects(includeArchived: false)
+            archivedProjects = try store.listArchivedProjects()
             undoLabel = try store.undoLabel()
             redoLabel = try store.redoLabel()
             reloadCount += 1

@@ -7,6 +7,7 @@ import Testing
     #expect(KeySuggester.suggest(name: "Proyecto de mi casa", taken: []) == "PDMC")
     #expect(KeySuggester.suggest(name: "Ñandú Éxito", taken: []) == "NE")
     #expect(KeySuggester.suggest(name: "", taken: []) == "")
+    #expect(KeySuggester.suggest(name: "東京", taken: []) == "")
 }
 
 @Test func suggest_key_avoids_taken_and_gen() {

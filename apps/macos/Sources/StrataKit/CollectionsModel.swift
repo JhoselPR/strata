@@ -25,20 +25,13 @@ public final class CollectionsModel {
     public static let defaultSymbol = "folder"
 
     private let app: AppModel
-    /// Archived projects, most recently archived first. Refreshed on every reload.
-    public private(set) var archived: [ProjectRecord] = []
 
     public init(app: AppModel) {
         self.app = app
-        loadArchived()
-        app.addReloadObserver { [weak self] in
-            MainActor.assumeIsolated { self?.loadArchived() }
-        }
     }
 
-    private func loadArchived() {
-        if let list = try? app.store.listArchivedProjects() { archived = list }
-    }
+    /// Archived projects, most recently archived first (loaded with every reload).
+    public var archived: [ProjectRecord] { app.archivedProjects }
 
     public var collections: [CollectionRecord] { app.collections }
 
@@ -53,6 +46,11 @@ public final class CollectionsModel {
 
     /// Keys in use, archived projects included (the core keeps those unique too).
     public var takenKeys: Set<String> { Set((app.projects + archived).map(\.key)) }
+
+    /// Projects in a collection, archived ones included (they also block deleting it).
+    public func projectCount(in collectionId: String) -> Int {
+        (app.projects + archived).filter { $0.collectionId == collectionId }.count
+    }
 
     public func suggestKey(for name: String) -> String {
         KeySuggester.suggest(name: name, taken: takenKeys)
@@ -121,20 +119,23 @@ public final class CollectionsModel {
 
     /// Deletes a collection. One that still holds projects (archived included) needs
     /// `moveProjectsTo`; without it the core is not called and `.needsDestination` is returned.
+    /// If the lists were stale and the core finds projects anyway, the answer is the same
+    /// (no alert).
     @discardableResult
     public func deleteCollection(id: String, moveProjectsTo: String?) -> DeleteResult {
-        let holdsProjects = (app.projects + archived).contains { $0.collectionId == id }
-        if holdsProjects && moveProjectsTo == nil { return .needsDestination }
-        var failed = false
+        if moveProjectsTo == nil && projectCount(in: id) > 0 { return .needsDestination }
+        var result = DeleteResult.deleted
         app.perform {
             do {
                 try $0.deleteCollection(id: id, moveProjectsTo: moveProjectsTo)
+            } catch StrataError.CollectionNotEmpty {
+                result = .needsDestination
             } catch {
-                failed = true
+                result = .failed
                 throw error
             }
         }
-        return failed ? .failed : .deleted
+        return result
     }
 
     public func setPinned(id: String, pinned: Bool) {

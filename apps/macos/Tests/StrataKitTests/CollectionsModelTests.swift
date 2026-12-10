@@ -27,10 +27,36 @@ private func tempDir() -> URL {
     #expect(app.collections.count == 2)
     #expect(app.projects.allSatisfy { $0.collectionId == work })
 
+    // Archived projects count as well.
+    model.archiveProject(id: app.projects[0].id)
+    #expect(model.projectCount(in: work) == 2)
+    #expect(model.deleteCollection(id: work, moveProjectsTo: nil) == .needsDestination)
+
     #expect(model.deleteCollection(id: work, moveProjectsTo: home) == .deleted)
     #expect(app.collections.map(\.id) == [home])
-    #expect(app.projects.count == 2)
+    #expect(app.projects.count == 1)
     #expect(app.projects.allSatisfy { $0.collectionId == home })
+    #expect(model.archived.allSatisfy { $0.collectionId == home })
+    #expect(model.projectCount(in: home) == 2)
+}
+
+@MainActor
+@Test func stale_delete_still_asks_for_destination() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let model = CollectionsModel(app: app)
+    model.createCollection(name: "Trabajo", symbol: "briefcase", color: "#3366FF")
+    let work = app.collections[0].id
+    // A project added elsewhere, not yet reloaded: the app still sees an empty collection.
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    _ = try other.createProject(collectionId: work, name: "Uno", key: "UNO", symbol: "folder")
+    #expect(model.projectCount(in: work) == 0)
+
+    #expect(model.deleteCollection(id: work, moveProjectsTo: nil) == .needsDestination)
+    #expect(app.alert == nil)
+    #expect(app.collections.map(\.id) == [work])
+    #expect(model.projectCount(in: work) == 1)
 }
 
 @MainActor

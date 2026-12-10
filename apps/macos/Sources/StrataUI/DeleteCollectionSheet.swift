@@ -19,11 +19,6 @@ struct DeleteCollectionSheet: View {
         model.collections.filter { $0.id != collection.id }
     }
 
-    private var projectCount: Int {
-        (model.tree.first { $0.0.id == collection.id }?.1.count ?? 0)
-            + model.archived.filter { $0.collectionId == collection.id }.count
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Eliminar «\(collection.name)»").font(.headline)
@@ -32,6 +27,7 @@ struct DeleteCollectionSheet: View {
                 Text("Esta colección tiene proyectos y no hay otra a la que moverlos. Crea antes otra colección.")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
+                let projectCount = model.projectCount(in: collection.id)
                 Text(projectCount == 1
                      ? "Tiene 1 proyecto. Elige a qué colección moverlo."
                      : "Tiene \(projectCount) proyectos. Elige a qué colección moverlos.")
