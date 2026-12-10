@@ -23,7 +23,7 @@ pub enum ThemeMode {
 #[serde(tag = "type", content = "value", rename_all = "lowercase")]
 pub enum Background {
     None,
-    /// `#RRGGBB`.
+    /// A theme color (see [`validate_theme_color`]).
     Color(String),
     /// Relative path of an existing attachment.
     Image(String),
@@ -32,7 +32,7 @@ pub enum Background {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Theme {
     pub mode: ThemeMode,
-    /// 1 to 3 colors, `#RRGGBB`.
+    /// 1 to 3 theme colors (see [`validate_theme_color`]).
     pub colors: Vec<String>,
     /// `0.0..=1.0`.
     pub grain: f32,
@@ -45,11 +45,39 @@ impl Default for Theme {
     fn default() -> Self {
         Theme {
             mode: ThemeMode::Auto,
-            colors: vec!["#4A4E69".into()],
+            colors: vec!["field:232,0.55".into()],
             grain: 0.2,
             intensity: 0.5,
             background: Background::None,
         }
+    }
+}
+
+/// A theme color is an exact `#RRGGBB` or a color-field position `field:<H>,<V>`:
+/// hue `H` an integer in `0..=359`, vividness `V` in `0..=1` with at most two
+/// decimals. A field color is drawn by each app for the mode it shows.
+pub fn validate_theme_color(color: &str) -> Result<()> {
+    let Some(rest) = color.strip_prefix("field:") else {
+        return validate_color(color);
+    };
+    let ok = rest.split_once(',').is_some_and(|(h, v)| {
+        let hue_ok = !h.is_empty()
+            && h.len() <= 3
+            && h.chars().all(|c| c.is_ascii_digit())
+            && h.parse::<u32>().is_ok_and(|h| h < 360);
+        let (int, frac) = v.split_once('.').unwrap_or((v, ""));
+        let viv_ok = !int.is_empty()
+            && int.chars().all(|c| c.is_ascii_digit())
+            && frac.len() <= 2
+            && frac.chars().all(|c| c.is_ascii_digit())
+            && !(v.contains('.') && frac.is_empty())
+            && v.parse::<f64>().is_ok_and(|v| (0.0..=1.0).contains(&v));
+        hue_ok && viv_ok
+    });
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Validation(format!("theme color must be #RRGGBB or field:H,V: {color}")))
     }
 }
 
@@ -58,14 +86,14 @@ pub(crate) fn check_theme_values(theme: &Theme) -> Result<()> {
     if !(1..=3).contains(&theme.colors.len()) {
         return Err(Error::Validation("theme needs 1 to 3 colors".into()));
     }
-    theme.colors.iter().try_for_each(|c| validate_color(c))?;
+    theme.colors.iter().try_for_each(|c| validate_theme_color(c))?;
     for (name, v) in [("grain", theme.grain), ("intensity", theme.intensity)] {
         if !(0.0..=1.0).contains(&v) {
             return Err(Error::Validation(format!("{name} must be within 0..=1")));
         }
     }
     if let Background::Color(c) = &theme.background {
-        validate_color(c)?;
+        validate_theme_color(c)?;
     }
     Ok(())
 }

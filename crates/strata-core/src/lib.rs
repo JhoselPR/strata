@@ -34,7 +34,7 @@ pub use model::person::Person;
 pub use model::phase::{Phase, PhasePatch, Scope};
 pub use model::project::{Archived, Fact, Link, NewProject, Project, ProjectPatch};
 pub use model::task::{MoveTo, NewTask, Priority, Task, TaskPatch};
-pub use model::theme::{Background, Theme, ThemeMode};
+pub use model::theme::{validate_theme_color, Background, Theme, ThemeMode};
 pub use queries::{CalendarItem, ProjectSummary, TaskQuery};
 pub use quick_add::{parse_quick_add, QuickAdd, QuickAddPreview};
 pub use reminders::{ReminderSetting, ScheduledReminder};

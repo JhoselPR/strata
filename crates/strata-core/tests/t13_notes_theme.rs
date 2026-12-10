@@ -261,7 +261,7 @@ fn default_theme_when_unset() {
     let p = project(&mut s);
     let d = Theme {
         mode: ThemeMode::Auto,
-        colors: vec!["#4A4E69".into()],
+        colors: vec!["field:232,0.55".into()],
         grain: 0.2,
         intensity: 0.5,
         background: Background::None,
@@ -348,4 +348,45 @@ fn note_by_id_and_not_found() {
         s.note(strata_core::Id::new()),
         Err(Error::NotFound { kind: "notes", .. })
     ));
+}
+
+#[test]
+fn theme_accepts_field_colors() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let mut t = theme(&["field:220,0.3", "#3FA7D6", "field:0,1"]);
+    t.background = Background::Color("field:10,0".into());
+    s.set_theme(Scope::General, t.clone()).unwrap();
+    assert_eq!(s.theme(Scope::General).unwrap(), t);
+}
+
+#[test]
+fn theme_rejects_bad_field_colors() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    for bad in ["field:360,0.5", "field:-1,0.5", "field:20,1.5", "field:20", "field:a,b", "field:20,0.333"] {
+        assert!(
+            matches!(s.set_theme(Scope::General, theme(&[bad])), Err(Error::Validation(_))),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn default_theme_is_a_field_color() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = open(&dir);
+    assert_eq!(s.theme(Scope::General).unwrap().colors, vec!["field:232,0.55".to_string()]);
+}
+
+#[test]
+fn collection_color_still_hex_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let r = s.create_collection(NewCollection {
+        name: "Col".into(),
+        symbol: "folder".into(),
+        color: "field:20,0.5".into(),
+    });
+    assert!(matches!(r, Err(Error::Validation(_))));
 }
