@@ -8,6 +8,8 @@ struct StrataApp: App {
     private let spaces: SpacesModel?
     private let collections: CollectionsModel?
     private let openError: String?
+    private let settings: SettingsModel?
+    private let dataDir: URL
     private let session: SessionSaver?
     @State private var sidebar: SidebarModel
 
@@ -16,6 +18,7 @@ struct StrataApp: App {
             env: ProcessInfo.processInfo.environment,
             home: FileManager.default.homeDirectoryForCurrentUser
         )
+        dataDir = dir
         let sidebarModel = SidebarModel()
         _sidebar = State(initialValue: sidebarModel)
         do {
@@ -24,6 +27,7 @@ struct StrataApp: App {
             let spacesModel = SpacesModel(app: app)
             spaces = spacesModel
             collections = CollectionsModel(app: app)
+            settings = SettingsModel(app: app)
             openError = nil
             // Restored before the first frame so the window never flashes General.
             let saver = SessionSaver(app: app, spaces: spacesModel, sidebar: sidebarModel)
@@ -33,6 +37,7 @@ struct StrataApp: App {
             model = nil
             spaces = nil
             collections = nil
+            settings = nil
             session = nil
             openError = ErrorText.message(error)
         }
@@ -42,6 +47,10 @@ struct StrataApp: App {
         WindowGroup {
             if let model, let spaces, let collections {
                 RootView(model: model, sidebar: sidebar, spaces: spaces, collections: collections)
+                    .onAppear {
+                        // After the first frame is queued; the first reload ran in AppModel.init.
+                        DispatchQueue.main.async { LaunchTiming.reportReadyOnce() }
+                    }
             } else {
                 OpenErrorView(message: openError ?? "")
             }
@@ -54,6 +63,12 @@ struct StrataApp: App {
                 SidebarCommands(sidebar: sidebar)
                 SpaceCommands(spaces: spaces)
                 ViewCommands(model: model, spaces: spaces)
+            }
+        }
+
+        Settings {
+            if let settings {
+                SettingsView(settings: settings, dataDir: dataDir)
             }
         }
     }
