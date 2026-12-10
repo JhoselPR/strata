@@ -18,5 +18,6 @@ let package = Package(
         .target(name: "StrataUI", dependencies: ["StrataKit"]),
         .executableTarget(name: "Strata", dependencies: ["StrataUI"]),
         .testTarget(name: "StrataKitTests", dependencies: ["StrataKit"]),
+        .testTarget(name: "StrataUITests", dependencies: ["StrataUI"]),
     ]
 )
