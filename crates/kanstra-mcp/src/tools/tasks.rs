@@ -318,9 +318,12 @@ fn move_task_to_project(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         .move_task_to_scope(task.id, scope, None)
         .map_err(|e| from_core_in(&store, e))?;
     let new_display = display_or_uuid(&store, &moved);
+    // Already moved: nothing below may turn that into an error that hides it.
     let target_name = match scope {
         Scope::General => "general".to_owned(),
-        Scope::Project(p) => store.project(p).map_err(|e| from_core_in(&store, e))?.key,
+        Scope::Project(p) => store
+            .project(p)
+            .map_or_else(|_| target.to_owned(), |p| p.key),
     };
     let lead = format!("moved {old_display} to {target_name} as {new_display}");
     let moved = settle_phase(&mut store, moved, phase_id, force, &lead)?;
