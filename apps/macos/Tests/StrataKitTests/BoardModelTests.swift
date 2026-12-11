@@ -1,0 +1,236 @@
+import Foundation
+import SQLite3
+import Testing
+@testable import StrataKit
+
+private func tempDir() -> URL {
+    FileManager.default.temporaryDirectory
+        .appendingPathComponent("strata-board-\(UUID().uuidString)")
+}
+
+/// The bridge has no phase-rule or hidden setters, so tests write them with a second
+/// connection and reload (the same path another process would take).
+@MainActor
+private func sql(_ dir: URL, _ statement: String, _ app: AppModel) {
+    var db: OpaquePointer?
+    #expect(sqlite3_open(dir.appendingPathComponent("strata.db").path, &db) == SQLITE_OK)
+    #expect(sqlite3_exec(db, statement, nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(db)
+    app.reload()
+}
+
+@MainActor
+private func newTask(_ app: AppModel, _ title: String, phase: String) throws -> TaskRecord {
+    try app.store.createTask(scope: nil, title: title, phaseId: phase, description: "")
+}
+
+@MainActor
+private func general(_ dir: URL) throws -> (AppModel, BoardModel, [PhaseRecord]) {
+    let app = try AppModel(dataDir: dir)
+    let board = BoardModel(app: app, scope: nil)
+    return (app, board, board.phases)
+}
+
+@MainActor
+@Test func columns_follow_phases_and_hide_hidden() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    #expect(phases.count == 3)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    app.reload()
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [a.id, b.id])
+    #expect(board.tasks(in: phases[1].id).isEmpty)
+    sql(dir, "UPDATE phases SET hidden = 1 WHERE id = '\(phases[1].id)'", app)
+    #expect(board.phases.map(\.id) == [phases[0].id, phases[2].id])
+}
+
+@MainActor
+@Test func move_between_columns_and_within() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    let c = try newTask(app, "C", phase: phases[0].id)
+    app.reload()
+    board.move(c.id, to: phases[0].id, before: a.id)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [c.id, a.id, b.id])
+    board.move(a.id, to: phases[1].id, before: nil)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [c.id, b.id])
+    #expect(board.tasks(in: phases[1].id).map(\.id) == [a.id])
+    board.move(b.id, to: phases[1].id, before: a.id)
+    #expect(board.tasks(in: phases[1].id).map(\.id) == [b.id, a.id])
+}
+
+@MainActor
+@Test func move_to_same_place_writes_nothing() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    app.reload()
+    let label = app.undoLabel
+    let sortA = try app.store.task(id: a.id).sort
+    board.move(a.id, to: phases[0].id, before: b.id)
+    board.move(b.id, to: phases[0].id, before: nil)
+    board.move(a.id, to: phases[0].id, before: a.id)
+    #expect(app.undoLabel == label)
+    #expect(try app.store.task(id: a.id).sort == sortA)
+    board.select(.down)
+    #expect(board.selection == a.id)
+    board.shiftPhase(-1)
+    board.reorder(-1)
+    #expect(app.undoLabel == label)
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+    #expect(try app.store.task(id: a.id).sort == sortA)
+    #expect(app.alert == nil)
+}
+
+@MainActor
+@Test func rule_violation_asks_then_forces() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[1].id)
+    app.reload()
+    sql(dir, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[1].id)'", app)
+    board.move(a.id, to: phases[1].id, before: b.id)
+    let pending = try #require(board.pendingMove)
+    #expect(pending.taskId == a.id && pending.phaseId == phases[1].id && pending.before == b.id)
+    #expect(!pending.message.isEmpty)
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+    #expect(app.alert == nil)
+    board.confirmMove()
+    #expect(board.pendingMove == nil)
+    #expect(board.tasks(in: phases[1].id).map(\.id) == [a.id, b.id])
+
+    let d = try newTask(app, "D", phase: phases[0].id)
+    app.reload()
+    board.move(d.id, to: phases[1].id, before: nil)
+    #expect(board.pendingMove != nil)
+    board.cancelMove()
+    #expect(board.pendingMove == nil)
+    #expect(try app.store.task(id: d.id).phaseId == phases[0].id)
+}
+
+@MainActor
+@Test func create_selects_new_task_at_column_end() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    _ = try newTask(app, "A", phase: phases[0].id)
+    app.reload()
+    let created = try #require(board.create(title: "  Nueva  ", in: phases[0].id))
+    #expect(created.title == "Nueva")
+    #expect(board.selection == created.id)
+    #expect(board.tasks(in: phases[0].id).last?.id == created.id)
+}
+
+@MainActor
+@Test func empty_title_creates_nothing() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let label = app.undoLabel
+    #expect(board.create(title: "", in: phases[0].id) == nil)
+    #expect(board.create(title: "   ", in: phases[0].id) == nil)
+    #expect(board.tasks(in: phases[0].id).isEmpty)
+    #expect(app.undoLabel == label)
+    #expect(app.alert == nil)
+    #expect(board.selection == nil)
+}
+
+@MainActor
+@Test func archive_with_dependents_asks() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    _ = try app.store.addDependency(taskId: b.id, new: .task(taskId: a.id))
+    app.reload()
+    board.archive(a.id)
+    let pending = try #require(board.pendingArchive)
+    #expect(pending.taskId == a.id)
+    #expect(pending.dependents == ["\(b.displayId) B"])
+    #expect(b.displayId == "GEN-2")
+    #expect(board.tasks(in: phases[0].id).count == 2)
+    #expect(app.alert == nil)
+    board.confirmArchive()
+    #expect(board.pendingArchive == nil)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [b.id])
+
+    board.archive(b.id)
+    #expect(board.pendingArchive == nil)
+    #expect(board.tasks(in: phases[0].id).isEmpty)
+}
+
+@MainActor
+@Test func arrow_selection_moves_across_columns() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    let c = try newTask(app, "C", phase: phases[0].id)
+    let d = try newTask(app, "D", phase: phases[1].id)
+    app.reload()
+    board.select(.down)
+    #expect(board.selection == a.id)
+    board.select(.down)
+    board.select(.down)
+    #expect(board.selection == c.id)
+    board.select(.down)
+    #expect(board.selection == c.id)
+    board.select(.right)
+    #expect(board.selection == d.id)
+    board.select(.left)
+    #expect(board.selection == b.id || board.selection == a.id)
+    board.select(.up)
+    board.select(.up)
+    #expect(board.selection == a.id)
+    board.select(.left)
+    #expect(board.selection == a.id)
+    board.select(.right)
+    #expect(board.selection == d.id)
+    board.select(.right)
+    #expect(board.selection == d.id)
+    board.select(.up)
+    #expect(board.selection == d.id)
+}
+
+@MainActor
+@Test func shift_and_reorder_move_the_selection() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    app.reload()
+    board.select(.down)
+    board.reorder(1)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [b.id, a.id])
+    board.reorder(-1)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [a.id, b.id])
+    board.shiftPhase(1)
+    #expect(try app.store.task(id: a.id).phaseId == phases[1].id)
+    #expect(board.selection == a.id)
+}
+
+@MainActor
+@Test func reload_keeps_selection_and_drops_vanished() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    app.reload()
+    board.select(.down)
+    app.reload()
+    #expect(board.selection == a.id)
+    app.perform { _ = try $0.archiveTask(id: a.id, force: false) }
+    #expect(board.selection == nil)
+}
