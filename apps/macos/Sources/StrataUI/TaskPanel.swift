@@ -240,7 +240,7 @@ struct TaskPanelView: View {
             return .handled
         }
         .sheet(isPresented: $showMove) { MoveToScopeSheet(app: app, detail: detail) }
-        .pendingMoveAlert(detail.pendingMove, cancel: { detail.cancelMove() }, confirm: { detail.confirmMove() })
+        .pendingMoveAlert(detail.pendingMove, cancel: { detail.cancelMove($0) }, confirm: { detail.confirmMove($0) })
         .alert(
             L("Other tasks depend on this one"),
             isPresented: Binding(get: { detail.pendingArchive != nil }, set: { if !$0 { detail.cancelArchive() } }),

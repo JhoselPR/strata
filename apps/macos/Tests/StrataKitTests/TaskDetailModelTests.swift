@@ -338,3 +338,28 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
     #expect(model.task?.startDate == nil)
     #expect(model.task?.dueDate == "2026-12-10")
 }
+
+@MainActor
+@Test func detail_dismissing_a_shown_move_keeps_the_rule_move_that_followed() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, phases, task) = try setup(dir)
+    let other = try app.store.createTask(scope: nil, title: "Beta", phaseId: phases[1].id, description: "")
+    _ = try app.store.createTask(scope: nil, title: "Gamma", phaseId: phases[2].id, description: "")
+    _ = try app.store.addDependency(taskId: task.id, new: .task(taskId: other.id))
+    var db: OpaquePointer?
+    #expect(sqlite3_open(dir.appendingPathComponent("strata.db").path, &db) == SQLITE_OK)
+    #expect(sqlite3_exec(db, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[2].id)'", nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(db)
+    app.reload()
+    let model = TaskDetailModel(app: app, taskId: task.id)
+    model.setPhase(phases[2].id)
+    let shown = try #require(model.pendingMove)
+    model.cancelMove(shown)
+    #expect(model.pendingMove == nil)
+    model.confirmMove(shown)
+    #expect(model.pendingMove?.kind == .rule)
+    model.cancelMove(shown)
+    #expect(model.pendingMove?.kind == .rule)
+    #expect(model.task?.phaseId == phases[0].id)
+}

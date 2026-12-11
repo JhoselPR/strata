@@ -148,8 +148,12 @@ public final class BoardModel {
     }
 
     public func confirmMove() {
-        guard let move = pendingMove else { return }
-        pendingMove = nil
+        if let move = pendingMove { confirmMove(move) }
+    }
+
+    /// Confirms the move an alert showed, even if its dismissal already cleared it.
+    public func confirmMove(_ move: PendingMove) {
+        if pendingMove == move { pendingMove = nil }
         let from = location(of: move.taskId)?.phaseId
         if case .dependencies = move.kind {
             attemptMove(move.taskId, phaseId: move.phaseId, before: move.before, from: from)
@@ -197,6 +201,10 @@ public final class BoardModel {
 
     public func cancelMove() {
         pendingMove = nil
+    }
+    /// Cancels the move an alert was showing; a newer move raised since then stays.
+    public func cancelMove(_ shown: PendingMove) {
+        if pendingMove == shown { pendingMove = nil }
     }
 
     /// Moves the selection to the next (`+1`) or previous (`-1`) visible phase, at its end.

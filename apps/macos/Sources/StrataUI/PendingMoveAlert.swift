@@ -4,16 +4,24 @@ import StrataKit
 extension View {
     /// The confirmation shown when a move waits for the user: a refused phase rule, or a task
     /// finished while it still depends on unfinished ones. Cancel is the default button (↩).
-    func pendingMoveAlert(_ move: PendingMove?, cancel: @escaping () -> Void, confirm: @escaping () -> Void) -> some View {
+    ///
+    /// Both closures get the move the alert showed. Dismissing cancels only that move. Confirming
+    /// runs one main-queue hop after the dismissal, so a move it raises in turn (a full WIP limit
+    /// after "Complete anyway") is presented as a new alert instead of being dismissed with this one.
+    func pendingMoveAlert(
+        _ move: PendingMove?, cancel: @escaping (PendingMove) -> Void, confirm: @escaping (PendingMove) -> Void
+    ) -> some View {
         let isDependencies: Bool = { if case .dependencies = move?.kind { return true } else { return false } }()
         return alert(
             Self.pendingMoveTitle(move),
-            isPresented: Binding(get: { move != nil }, set: { if !$0 { cancel() } }),
+            isPresented: Binding(get: { move != nil }, set: { if !$0, let move { cancel(move) } }),
             presenting: move
-        ) { _ in
-            Button(L("Cancel"), role: .cancel, action: cancel)
+        ) { shown in
+            Button(L("Cancel"), role: .cancel) { cancel(shown) }
                 .keyboardShortcut(.defaultAction)
-            Button(isDependencies ? L("Complete anyway") : L("Move anyway"), action: confirm)
+            Button(isDependencies ? L("Complete anyway") : L("Move anyway")) {
+                DispatchQueue.main.async { confirm(shown) }
+            }
         } message: { move in
             Text(verbatim: Self.pendingMoveMessage(move))
         }

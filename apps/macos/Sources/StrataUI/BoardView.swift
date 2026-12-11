@@ -87,7 +87,7 @@ struct BoardView: View {
         }
         // Closing the panel (a task or a draft) hands the keyboard back to the board.
         .onChange(of: panelOpen) { _, open in if !open { focused = true } }
-        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove() }, confirm: { model.confirmMove() })
+        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove($0) }, confirm: { model.confirmMove($0) })
         .alert(
             L("Other tasks depend on this one"),
             isPresented: Binding(get: { model.pendingArchive != nil }, set: { if !$0 { model.cancelArchive() } }),

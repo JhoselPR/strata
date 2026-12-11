@@ -78,7 +78,7 @@ struct TaskListView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove() }, confirm: { model.confirmMove() })
+        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove($0) }, confirm: { model.confirmMove($0) })
     }
 }
 

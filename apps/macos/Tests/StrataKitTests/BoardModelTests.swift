@@ -465,3 +465,25 @@ private func dependent(_ app: AppModel, _ phases: [PhaseRecord]) throws -> (Task
     app.undo()
     #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
 }
+
+/// The alert's dismissal runs after its button: it must cancel only the move it was showing,
+/// so "Complete anyway" landing on a full WIP limit still leaves the rule alert to show.
+@MainActor
+@Test func dismissing_a_shown_move_keeps_the_rule_move_that_followed() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let (a, _, _) = try dependent(app, phases)
+    _ = try newTask(app, "C", phase: phases[2].id)
+    sql(dir, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[2].id)'", app)
+    board.move(a.id, to: phases[2].id, before: nil)
+    let shown = try #require(board.pendingMove)
+    // As the alert runs it: the dismissal, then the deferred confirm, then a late dismissal.
+    board.cancelMove(shown)
+    #expect(board.pendingMove == nil)
+    board.confirmMove(shown)
+    #expect(board.pendingMove?.kind == .rule)
+    board.cancelMove(shown)
+    #expect(board.pendingMove?.kind == .rule)
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+}

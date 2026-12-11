@@ -249,3 +249,26 @@ private func sql(_ dir: URL, _ statement: String, _ app: AppModel) {
     #expect(m.groups.first { $0.title == "This week" }?.tasks.map(\.id) == [sun.id])
     #expect(m.groups.first { $0.title == "Later on" }?.tasks.map(\.id) == [mon.id])
 }
+
+@MainActor
+@Test func backlog_dismissing_a_shown_move_keeps_the_rule_move_that_followed() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let phases = try app.store.phases(scope: nil).sorted { $0.sort < $1.sort }
+    let a = try task(app, "A", phase: 0)
+    let b = try task(app, "B", phase: 1)
+    _ = try task(app, "C", phase: 2)
+    _ = try app.store.addDependency(taskId: a.id, new: .task(taskId: b.id))
+    sql(dir, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[2].id)'", app)
+    let m = model(app)
+    m.setPhase(a.id, phaseId: phases[2].id)
+    let shown = try #require(m.pendingMove)
+    m.cancelMove(shown)
+    #expect(m.pendingMove == nil)
+    m.confirmMove(shown)
+    #expect(m.pendingMove?.kind == .rule)
+    m.cancelMove(shown)
+    #expect(m.pendingMove?.kind == .rule)
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+}
