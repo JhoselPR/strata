@@ -164,24 +164,11 @@ fn create_task(ctx: &Ctx, args: &Value) -> Result<Value, ToolError> {
         assignee_id,
         start_date: date(args, "start_date")?,
         due_date: date(args, "due_date")?,
+        description_md: opt_str(args, "description")?.unwrap_or_default().to_owned(),
     };
-    let mut task = store
+    let task = store
         .create_task(new)
         .map_err(|e| from_core_in(&store, e))?;
-    // NewTask has no description, so it is set right after creation.
-    if let Some(d) = opt_str(args, "description")? {
-        let patch = TaskPatch {
-            description_md: Some(d.to_owned()),
-            ..Default::default()
-        };
-        task = store.update_task(task.id, patch).map_err(|e| {
-            let cause = from_core_in(&store, e);
-            ToolError::Failed(description_failure_message(
-                &display_or_uuid(&store, &task),
-                cause.message(),
-            ))
-        })?;
-    }
     let lead = format!("created {}", display_or_uuid(&store, &task));
     let task = settle_phase(&mut store, task, phase_id, force, &lead)?;
     task_json(&store, &task)

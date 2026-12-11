@@ -41,6 +41,8 @@ ES = {
 "The item was not found (%@).":"No se encontró el elemento (%@).","That key already exists: %@":"Esa clave ya existe: %@","The item is archived.":"El elemento está archivado.",
 "The collection still has projects.":"La colección todavía tiene proyectos.","The item is not archived.":"El elemento no está archivado.",
 "Can't undo: this changed afterwards (for example, from Claude over MCP).":"No se puede deshacer: esto cambió después (por ejemplo, desde Claude vía MCP).",
+"That would create a dependency cycle.":"Eso crearía un ciclo de dependencias.",
+"Other tasks depend on this one: %@.":"Otras tareas dependen de esta: %@.",
 "The data is in use by another operation (for example, a restore). Try again in a moment.":"Los datos están en uso por otra operación (por ejemplo, una restauración). Inténtalo de nuevo en un momento.",
 }
 # keys whose English value differs from the key

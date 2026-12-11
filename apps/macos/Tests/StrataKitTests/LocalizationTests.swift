@@ -64,3 +64,13 @@ private func strings(_ lang: String) throws -> [String: String] {
     #expect(found?.bundleURL.standardizedFileURL == catalog.standardizedFileURL)
     #expect(Strings.resourceBundle(resourceURL: app.appendingPathComponent("missing")) == nil)
 }
+
+@Test func dependency_errors_are_localized() throws {
+    let en = try #require(Strings.bundle(for: "en")), es = try #require(Strings.bundle(for: "es"))
+    for e in [StrataError.DependencyCycle, .HasDependents(tasks: ["CX-3 Título"])] {
+        let a = ErrorText.message(e, bundle: es), b = ErrorText.message(e, bundle: en)
+        #expect(a != b)
+        #expect(!a.isEmpty)
+    }
+    #expect(ErrorText.message(.HasDependents(tasks: ["CX-3 A", "CX-4 B"]), bundle: es).contains("CX-3 A, CX-4 B"))
+}

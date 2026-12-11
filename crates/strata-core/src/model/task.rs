@@ -94,6 +94,7 @@ pub struct NewTask {
     pub assignee_id: Option<Id>,
     pub start_date: Option<NaiveDate>,
     pub due_date: Option<NaiveDate>,
+    pub description_md: String,
 }
 
 impl Default for NewTask {
@@ -107,6 +108,7 @@ impl Default for NewTask {
             assignee_id: None,
             start_date: None,
             due_date: None,
+            description_md: String::new(),
         }
     }
 }
@@ -287,7 +289,7 @@ pub(crate) fn create_task_in(tx: &mut Tx<'_>, new: NewTask, title: String) -> Re
         scope: new.scope,
         number,
         title,
-        description_md: String::new(),
+        description_md: new.description_md,
         phase_id,
         sort,
         priority: new.priority,

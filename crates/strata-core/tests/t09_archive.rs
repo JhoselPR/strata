@@ -388,3 +388,17 @@ fn wip_limit_ignores_archived_tasks() {
     assert_eq!(store.task(other.id).unwrap().phase_id, doing);
     let _ = todo;
 }
+
+#[test]
+fn archived_projects_reads_no_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let (pid, scope) = project(&mut store, "CX");
+    let (_, other) = project(&mut store, "DD");
+    let t = task(&mut store, other, "suelta");
+    let _ = scope;
+    store.archive_task(t.id, false).unwrap();
+    store.archive_project(pid).unwrap();
+    let got = store.archived_projects().unwrap();
+    assert_eq!(got.iter().map(|p| p.id).collect::<Vec<_>>(), vec![pid]);
+}

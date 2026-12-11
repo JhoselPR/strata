@@ -26,6 +26,9 @@ pub enum StrataError {
     InvalidKey { message: String },
     DuplicateKey { message: String },
     Archived,
+    DependencyCycle,
+    /// Each entry is `"CX-3 Title"`.
+    HasDependents { tasks: Vec<String> },
     CollectionNotEmpty,
     NotArchived,
     UndoConflict,
@@ -91,6 +94,8 @@ impl std::error::Error for StrataError {}
 
 impl From<Error> for StrataError {
     fn from(e: Error) -> Self {
+        // Without a store the dependents cannot be named; `with` and
+        // `error_from_core` resolve them.
         match e {
             Error::NotFound { kind, id } => StrataError::NotFound { kind: kind.to_string(), id },
             Error::Validation(i) => StrataError::Validation {
@@ -108,14 +113,36 @@ impl From<Error> for StrataError {
             Error::Archived => StrataError::Archived,
             Error::UndoConflict => StrataError::UndoConflict,
             Error::InUse => StrataError::InUse,
-            e @ (Error::DependencyCycle
-            | Error::HasDependents(_)
-            | Error::UnsupportedFormat(_)
+            Error::DependencyCycle => StrataError::DependencyCycle,
+            Error::HasDependents(ids) => StrataError::HasDependents {
+                tasks: ids.iter().map(|i| i.to_string()).collect(),
+            },
+            e @ (Error::UnsupportedFormat(_)
             | Error::Db(_)
             | Error::Io(_)
             | Error::Json(_)
             | Error::Zip(_)) => StrataError::Other { message: e.to_string() },
         }
+    }
+}
+
+/// Converts a core error, naming the dependents of `HasDependents` as
+/// `"<display id> <title>"` (the raw id when a task cannot be read).
+pub fn error_from_core(store: &Store, e: Error) -> StrataError {
+    match e {
+        Error::HasDependents(ids) => StrataError::HasDependents {
+            tasks: ids
+                .iter()
+                .map(|id| match store.task(*id) {
+                    Ok(t) => match store.display_id(&t) {
+                        Ok(d) => format!("{d} {}", t.title),
+                        Err(_) => t.title,
+                    },
+                    Err(_) => id.to_string(),
+                })
+                .collect(),
+        },
+        e => e.into(),
     }
 }
 
@@ -344,7 +371,7 @@ impl StrataStore {
             .store
             .lock()
             .map_err(|_| StrataError::Other { message: "store lock poisoned".into() })?;
-        Ok(f(&mut guard)?)
+        f(&mut guard).map_err(|e| error_from_core(&guard, e))
     }
 }
 
@@ -508,7 +535,7 @@ impl StrataStore {
     }
 
     pub fn list_archived_projects(&self) -> Res<Vec<ProjectRecord>> {
-        Ok(self.with(|s| s.list_archived(None))?.projects.into_iter().map(Into::into).collect())
+        Ok(self.with(|s| s.archived_projects())?.into_iter().map(Into::into).collect())
     }
 
     // Summary, themes and attachments

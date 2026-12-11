@@ -87,6 +87,7 @@
 "Open" = "Abrir";
 "Open space" = "Abrir espacio";
 "Open the macOS color picker" = "Abrir el selector de color de macOS";
+"Other tasks depend on this one: %@." = "Otras tareas dependen de esta: %@.";
 "Pin" = "Fijar";
 "Pinned" = "Fijadas";
 "Previous Space" = "Espacio anterior";
@@ -113,6 +114,7 @@
 "Start by creating a collection or a project" = "Empieza creando una colección o un proyecto";
 "System" = "Sistema";
 "That key already exists: %@" = "Esa clave ya existe: %@";
+"That would create a dependency cycle." = "Eso crearía un ciclo de dependencias.";
 "The collection still has projects." = "La colección todavía tiene proyectos.";
 "The data is in use by another operation (for example, a restore). Try again in a moment." = "Los datos están en uso por otra operación (por ejemplo, una restauración). Inténtalo de nuevo en un momento.";
 "The item is archived." = "El elemento está archivado.";

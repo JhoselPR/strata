@@ -248,6 +248,7 @@ fn new_task(scope: Scope, q: &QuickAdd, m: &Matched, label_ids: Vec<Id>) -> NewT
         assignee_id: m.assignee_id,
         start_date: None,
         due_date: q.due,
+        description_md: String::new(),
     }
 }
 

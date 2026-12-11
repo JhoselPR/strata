@@ -87,6 +87,7 @@
 "Open" = "Open";
 "Open space" = "Open space";
 "Open the macOS color picker" = "Open the macOS color picker";
+"Other tasks depend on this one: %@." = "Other tasks depend on this one: %@.";
 "Pin" = "Pin";
 "Pinned" = "Pinned";
 "Previous Space" = "Previous Space";
@@ -113,6 +114,7 @@
 "Start by creating a collection or a project" = "Start by creating a collection or a project";
 "System" = "System";
 "That key already exists: %@" = "That key already exists: %@";
+"That would create a dependency cycle." = "That would create a dependency cycle.";
 "The collection still has projects." = "The collection still has projects.";
 "The data is in use by another operation (for example, a restore). Try again in a moment." = "The data is in use by another operation (for example, a restore). Try again in a moment.";
 "The item is archived." = "The item is archived.";

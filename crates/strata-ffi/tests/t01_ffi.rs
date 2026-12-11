@@ -179,3 +179,39 @@ fn code_lists_are_exported() {
     assert!(invalid_codes().contains(&"theme.colors_count".to_string()));
     assert!(undo_codes().contains(&"collection.create".to_string()));
 }
+
+fn core_store(s: &StrataStore) -> strata_core::Store {
+    strata_core::Store::open(std::path::Path::new(&s.data_dir()), strata_core::Origin::Mcp).unwrap()
+}
+
+fn general(core: &mut strata_core::Store, title: &str) -> strata_core::Task {
+    core.create_task(strata_core::NewTask { title: title.into(), ..Default::default() }).unwrap()
+}
+
+#[test]
+fn has_dependents_names_the_tasks() {
+    let (_d, s) = store();
+    let mut core = core_store(&s);
+    let a = general(&mut core, "A");
+    let b = general(&mut core, "B");
+    core.add_dependency(b.id, strata_core::NewDependency::Task { task_id: a.id }).unwrap();
+    let err = core.archive_task(a.id, false).unwrap_err();
+    let want = format!("{} B", core.display_id(&core.task(b.id).unwrap()).unwrap());
+    match error_from_core(&core, err) {
+        StrataError::HasDependents { tasks } => assert_eq!(tasks, vec![want]),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn dependency_cycle_is_its_own_error() {
+    let (_d, s) = store();
+    let mut core = core_store(&s);
+    let a = general(&mut core, "A");
+    let b = general(&mut core, "B");
+    core.add_dependency(b.id, strata_core::NewDependency::Task { task_id: a.id }).unwrap();
+    let err = core
+        .add_dependency(a.id, strata_core::NewDependency::Task { task_id: b.id })
+        .unwrap_err();
+    assert!(matches!(error_from_core(&core, err), StrataError::DependencyCycle));
+}

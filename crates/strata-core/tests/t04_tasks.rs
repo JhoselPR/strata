@@ -394,3 +394,16 @@ fn exhausted_task_counters_are_a_validation_error() {
         Err(Error::Validation(_))
     ));
 }
+
+#[test]
+fn create_with_description_is_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path(), Origin::User).unwrap();
+    let scope = Scope::General;
+    let t = store
+        .create_task(NewTask { scope, title: "T".into(), description_md: "d".into(), ..Default::default() })
+        .unwrap();
+    assert_eq!(store.task(t.id).unwrap().description_md, "d");
+    store.undo().unwrap();
+    assert!(store.task(t.id).is_err());
+}

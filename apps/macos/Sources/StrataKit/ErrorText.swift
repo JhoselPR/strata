@@ -15,6 +15,11 @@ public enum ErrorText {
             return L("That key already exists: \(message)", bundle: bundle)
         case .Archived:
             return L("The item is archived.", bundle: bundle)
+        case .DependencyCycle:
+            return L("That would create a dependency cycle.", bundle: bundle)
+        case .HasDependents(let tasks):
+            let list = tasks.joined(separator: ", ")
+            return L("Other tasks depend on this one: \(list).", bundle: bundle)
         case .CollectionNotEmpty:
             return L("The collection still has projects.", bundle: bundle)
         case .NotArchived:

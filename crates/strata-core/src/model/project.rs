@@ -200,6 +200,11 @@ impl Store {
         })
     }
 
+    /// Archived projects, newest archive first; reads no tasks.
+    pub fn archived_projects(&self) -> Result<Vec<Project>> {
+        self.query("archived_at IS NOT NULL ORDER BY archived_at DESC, id", &[])
+    }
+
     /// Archived projects (only when `project` is `None`) and individually archived
     /// tasks (of `project` if given), newest archive first.
     pub fn list_archived(&self, project: Option<Id>) -> Result<Archived> {
