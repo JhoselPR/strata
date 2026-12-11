@@ -45,40 +45,49 @@ struct TaskPanelOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var panelFrame: CGRect = .zero
     @State private var monitor = OutsideClickMonitor()
+    /// The task a draft just became: its panel opens with the keyboard still in the title.
+    @State private var titleFocusFor: String?
 
     static let width: CGFloat = 420
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if let detail = panel.detail {
-                if panel.fullScreen {
-                    TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .environment(\.colorScheme, textScheme)
-                        .background(backdrop)
-                        .transition(.opacity)
-                } else {
-                    TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: false)
-                        .frame(width: Self.width)
-                        .frame(maxHeight: .infinity)
-                        .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
-                        .environment(\.colorScheme, textScheme)
-                        .background(backdrop)
-                        .shadow(color: .black.opacity(0.25), radius: 14, x: -2, y: 0)
-                        .background(GeometryReader { proxy in
-                            Color.clear.onAppear { panelFrame = proxy.frame(in: .global) }
-                                .onChange(of: proxy.frame(in: .global)) { panelFrame = $1 }
-                        })
-                        .transition(Motion.slide(from: .trailing, reduce: reduce))
+            if panel.fullScreen, let detail = panel.detail {
+                TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .environment(\.colorScheme, textScheme)
+                    .background(backdrop)
+                    .transition(.opacity)
+            } else if panel.isOpen {
+                Group {
+                    if let detail = panel.detail {
+                        TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: false,
+                                      focusesTitle: titleFocusFor == detail.task?.id)
+                    } else if let draft = panel.newTask {
+                        TaskDraftView(panel: panel, app: app, draft: draft) { titleFocusFor = $0 }
+                            .id(draft)
+                    }
                 }
+                .frame(width: Self.width)
+                .frame(maxHeight: .infinity)
+                .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                .environment(\.colorScheme, textScheme)
+                .background(backdrop)
+                .shadow(color: .black.opacity(0.25), radius: 14, x: -2, y: 0)
+                .background(GeometryReader { proxy in
+                    Color.clear.onAppear { panelFrame = proxy.frame(in: .global) }
+                        .onChange(of: proxy.frame(in: .global)) { panelFrame = $1 }
+                })
+                .transition(Motion.slide(from: .trailing, reduce: reduce))
             }
         }
         // Fills the card so the panel hugs the trailing edge; empty, it passes clicks through.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.openTaskId == nil)
+        .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.isOpen)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.fullScreen)
         // A click that starts and ends outside the side panel closes it (never in full screen).
-        .onChange(of: panel.openTaskId != nil && !panel.fullScreen, initial: true) { _, active in
+        // A draft closes the same way, creating its task if it has a title.
+        .onChange(of: panel.isOpen && !panel.fullScreen, initial: true) { _, active in
             if active {
                 monitor.start(panel: panel, frame: { panelFrame })
             } else {
@@ -166,6 +175,8 @@ struct TaskPanelView: View {
     let detail: TaskDetailModel
     let app: AppModel
     let fullScreen: Bool
+    /// Opens with the keyboard in the title (a draft just created this task) instead of the panel.
+    var focusesTitle = false
 
     @State private var tab: PanelTab = .details
     @State private var showMove = false
@@ -203,6 +214,17 @@ struct TaskPanelView: View {
         .focusEffectDisabled()
         .editsText()
         .onAppear { focus = .container }
+        .task {
+            guard focusesTitle else { return }
+            // After the field is in the window: focusing in the same pass is lost.
+            await Task.yield()
+            focus = .title
+            // Focus selects the whole title; the caret goes to the end so typing carries on.
+            await Task.yield()
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+            }
+        }
         .onChange(of: panel.openTaskId) { focus = .container }
         .onKeyPress(.upArrow) { arrow { panel.showPrevious() } }
         .onKeyPress(.downArrow) { arrow { panel.showNext() } }
@@ -291,6 +313,98 @@ struct TaskPanelView: View {
             .frame(width: 26, height: 26)
             .hoverHighlight(cornerRadius: 6)
             .contentShape(Rectangle())
+    }
+}
+
+/// A new task before it exists: only its title can be written. It is created on ↩, when the
+/// title loses the keyboard, after a short pause in typing, or when the panel closes.
+private struct TaskDraftView: View {
+    let panel: TaskPanelModel
+    let app: AppModel
+    let draft: TaskDraft
+    /// Called with the new task's id when this view created it.
+    let onCreated: (String) -> Void
+
+    @FocusState private var focused: Bool
+    @State private var saveTask: Task<Void, Never>?
+
+    private static let pause: Duration = .milliseconds(800)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
+                Button { panel.close() } label: { Image(systemName: "xmark").iconButton() }
+                    .buttonStyle(.plain)
+                    .help(L("Close (Esc)"))
+                    .accessibilityLabel(L("Close"))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField(L("Task title"), text: Binding(get: { panel.newTaskTitle }, set: { panel.newTaskTitle = $0 }),
+                              axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.title2.weight(.semibold))
+                        .lineLimit(1...6)
+                        .focused($focused)
+                        .onSubmit(create)
+                        .onExitCommand { panel.close() }
+                        .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 6)
+                    properties
+                }
+                .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
+            }
+        }
+        .editsText()
+        // After the field is in the window: focusing in the same pass is lost.
+        .task {
+            await Task.yield()
+            focused = true
+        }
+        .onChange(of: focused) { _, now in if !now { create() } }
+        .onChange(of: panel.newTaskTitle) {
+            saveTask?.cancel()
+            saveTask = Task { @MainActor in
+                try? await Task.sleep(for: Self.pause)
+                guard !Task.isCancelled else { return }
+                create()
+            }
+        }
+        .onDisappear { saveTask?.cancel() }
+    }
+
+    /// A blank title creates nothing and leaves the draft as it is.
+    private func create() {
+        saveTask?.cancel()
+        // The panel may already have moved on (closed, or another task opened).
+        guard panel.newTask == draft, let id = panel.commitDraft() else { return }
+        onCreated(id)
+    }
+
+    /// The task's properties as they will start: the phase, and the rest dimmed until it exists.
+    private var properties: some View {
+        let phase = (try? app.store.phases(scope: draft.scope))?.first { $0.id == draft.phaseId }
+        return PanelCard {
+            VStack(alignment: .leading, spacing: 0) {
+                PropertyRow(title: L("Phase")) {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: phase?.color ?? "") ?? .gray).frame(width: 8, height: 8)
+                        Text(verbatim: phase?.name ?? "")
+                    }
+                }
+                Group {
+                    PropertyRow(title: L("Priority")) { Text(L("No priority")) }
+                    PropertyRow(title: L("Labels")) { Text(L("Add labels")) }
+                    PropertyRow(title: L("Assignee")) { Text(L("No assignee")) }
+                    PropertyRow(title: L("Start")) { Text(L("Add date")) }
+                    PropertyRow(title: L("Due")) { Text(L("Add date")) }
+                }
+                .foregroundStyle(.tertiary)
+                .disabled(true)
+            }
+        }
     }
 }
 

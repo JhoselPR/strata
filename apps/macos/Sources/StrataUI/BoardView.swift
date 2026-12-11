@@ -15,7 +15,9 @@ struct BoardHost: View {
         Group {
             if let model {
                 BoardView(model: model, translucent: translucent, openTaskId: panel?.openTaskId,
-                          onOpen: { open($0, in: model) }, onClose: { panel?.close() })
+                          panelOpen: panel?.isOpen ?? false,
+                          onOpen: { open($0, in: model) }, onClose: { panel?.close() },
+                          onNewTask: { panel?.openDraft(scope: scope, phaseId: $0) })
             } else {
                 Color.clear
             }
@@ -39,11 +41,14 @@ struct BoardView: View {
     let translucent: Bool
     /// The task open in the panel, if any: the board follows it and takes the keys back when it closes.
     let openTaskId: String?
+    /// The panel shows a task or a new-task draft.
+    let panelOpen: Bool
     let onOpen: (String) -> Void
     let onClose: () -> Void
+    /// "+ New task" in a column: opens a draft for that phase in the panel.
+    let onNewTask: (String) -> Void
 
     @FocusState private var focused: Bool
-    @State private var addingIn: String?
     @State private var targetedCard: String?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -54,8 +59,9 @@ struct BoardView: View {
                     ForEach(model.phases, id: \.id) { phase in
                         BoardColumn(
                             model: model, phase: phase, translucent: translucent,
-                            addingIn: $addingIn, targetedCard: $targetedCard,
+                            targetedCard: $targetedCard,
                             onSelect: select,
+                            onNewTask: { onNewTask(phase.id) },
                             onReveal: { reveal(phase.id, with: proxy) })
                             .id(phase.id)
                     }
@@ -70,16 +76,17 @@ struct BoardView: View {
         .onKeyPress(phases: [.down, .repeat], action: handleKey)
         // Esc on the board closes the open task: the panel never takes the keys back by itself.
         .onKeyPress(.escape) {
-            guard addingIn == nil, openTaskId != nil else { return .ignored }
+            guard panelOpen else { return .ignored }
             onClose()
             return .handled
         }
         .onAppear { focused = true }
+        // A task created from a draft is selected (and scrolled to) like one opened.
         .onChange(of: openTaskId) { _, new in
-            if let new { model.select(taskId: new) } else { focused = true }
+            if let new { model.select(taskId: new) }
         }
-        // Closing the new-task field hands the keyboard back to the board.
-        .onChange(of: addingIn) { _, new in if new == nil { focused = true } }
+        // Closing the panel (a task or a draft) hands the keyboard back to the board.
+        .onChange(of: panelOpen) { _, open in if !open { focused = true } }
         .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove() }, confirm: { model.confirmMove() })
         .alert(
             L("Other tasks depend on this one"),
@@ -93,11 +100,9 @@ struct BoardView: View {
         }
     }
 
-    /// A click on a card: it closes any open "New task" field (an unsent title is discarded) and
-    /// selects. The card already open in the panel keeps the keyboard where it is; otherwise
-    /// the board takes it.
+    /// A click on a card selects it. The card already open in the panel keeps the keyboard
+    /// where it is; otherwise the board takes it.
     private func select(_ taskId: String) {
-        addingIn = nil
         model.select(taskId: taskId)
         if taskId != openTaskId { focused = true }
         onOpen(taskId)
@@ -109,8 +114,7 @@ struct BoardView: View {
     }
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        // A column's new-task field owns the keyboard while it is open.
-        guard addingIn == nil, let key = boardKey(press.key) else { return .ignored }
+        guard let key = boardKey(press.key) else { return .ignored }
         // Only these four count: Caps Lock, numeric-pad and function flags are noise.
         var modifiers: BoardKeyModifiers = []
         if press.modifiers.contains(.shift) { modifiers.insert(.shift) }
@@ -152,9 +156,9 @@ private struct BoardColumn: View {
     let model: BoardModel
     let phase: PhaseRecord
     let translucent: Bool
-    @Binding var addingIn: String?
     @Binding var targetedCard: String?
     let onSelect: (String) -> Void
+    let onNewTask: () -> Void
     /// Called when the selection lands in this column, to bring it on screen.
     let onReveal: () -> Void
 
@@ -187,8 +191,7 @@ private struct BoardColumn: View {
                     withAnimation(Motion.move(Motion.peek, reduce: reduce)) { proxy.scrollTo(id) }
                 }
             }
-            NewTaskField(model: model, phase: phase, addingIn: $addingIn)
-                .padding(8)
+            newTaskButton.padding(8)
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -249,54 +252,23 @@ private struct BoardColumn: View {
         }
     }
 
+    /// "+ New task" at the foot of the column: opens a draft in the panel.
+    private var newTaskButton: some View {
+        Button(action: onNewTask) {
+            Label(L("New task"), systemImage: "plus")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .hoverHighlight(cornerRadius: 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+    }
+
     /// Where the dragged card will land.
     private var dropMark: some View {
         Capsule().fill(Color.accentColor).frame(height: 3).padding(.horizontal, 2)
             .transition(.opacity)
-    }
-}
-
-/// "+ New task" at the foot of a column: a one-line field that stays open after ↩.
-private struct NewTaskField: View {
-    let model: BoardModel
-    let phase: PhaseRecord
-    @Binding var addingIn: String?
-
-    @State private var title = ""
-    @FocusState private var fieldFocused: Bool
-
-    var body: some View {
-        if addingIn == phase.id {
-            TextField(L("Task title"), text: $title)
-                .textFieldStyle(.roundedBorder)
-                .focused($fieldFocused)
-                .editsText()
-                .onSubmit {
-                    if model.create(title: title, in: phase.id) != nil { title = "" }
-                    fieldFocused = true
-                }
-                .onExitCommand {
-                    title = ""
-                    addingIn = nil
-                }
-                // After the field is in the window: focusing in the same pass is lost.
-                .task {
-                    await Task.yield()
-                    fieldFocused = true
-                }
-        } else {
-            Button {
-                addingIn = phase.id
-            } label: {
-                Label(L("New task"), systemImage: "plus")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .hoverHighlight(cornerRadius: 6)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-        }
     }
 }

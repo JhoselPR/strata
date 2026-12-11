@@ -149,3 +149,120 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     #expect(!close(now: 2))                       // a card opened
     #expect(!close(blocked: true))                // popover open / not key
 }
+
+// MARK: - New-task draft
+
+@MainActor
+@Test func draft_writes_nothing_until_titled() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let phase = try app.store.phases(scope: nil)[0]
+    let panel = TaskPanelModel(app: app)
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    #expect(panel.newTask == TaskDraft(scope: nil, phaseId: phase.id))
+    #expect(panel.openTaskId == nil)
+    #expect(panel.isOpen)
+    panel.newTaskTitle = "   "
+    #expect(panel.commitDraft() == nil)
+    #expect(try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false).count == tasks.count)
+    #expect(panel.newTask != nil)
+}
+
+@MainActor
+@Test func commit_draft_creates_task_in_phase() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let phase = try app.store.phases(scope: nil)[1]
+    let panel = TaskPanelModel(app: app)
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    panel.newTaskTitle = "  Comprar pan "
+    let id = try #require(panel.commitDraft())
+    let task = try app.store.task(id: id)
+    #expect(task.title == "Comprar pan")
+    #expect(task.phaseId == phase.id)
+    #expect(task.scope == nil)
+    #expect(panel.openTaskId == id)
+    #expect(panel.detail?.task?.id == id)
+    #expect(panel.newTask == nil)
+    #expect(panel.newTaskTitle == "")
+    // One undo step removes it.
+    app.undo()
+    #expect(throws: StrataError.self) { try app.store.task(id: id) }
+    #expect(try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false).count == tasks.count)
+}
+
+@MainActor
+@Test func close_creates_draft_with_title() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let phase = try app.store.phases(scope: nil)[0]
+    let panel = TaskPanelModel(app: app)
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    panel.newTaskTitle = "X"
+    panel.close()
+    let all = try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false)
+    #expect(all.count == tasks.count + 1)
+    #expect(all.contains { $0.title == "X" && $0.phaseId == phase.id })
+    #expect(!panel.isOpen)
+    #expect(panel.openTaskId == nil)
+    #expect(panel.newTask == nil)
+}
+
+@MainActor
+@Test func close_discards_blank_draft() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, _) = try setup(dir, count: 0)
+    let phase = try app.store.phases(scope: nil)[0]
+    let label = app.undoLabel
+    let panel = TaskPanelModel(app: app)
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    panel.newTaskTitle = "   "
+    panel.close()
+    #expect(try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false).isEmpty)
+    #expect(try app.store.undoLabel() == label)
+    #expect(!panel.isOpen)
+    #expect(panel.newTask == nil)
+    #expect(panel.newTaskTitle == "")
+}
+
+@MainActor
+@Test func opening_task_over_draft_keeps_titled_draft() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let phase = try app.store.phases(scope: nil)[0]
+    let panel = TaskPanelModel(app: app)
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    panel.newTaskTitle = "Borrador"
+    panel.open(tasks[2].id, siblings: tasks.map(\.id))
+    #expect(panel.openTaskId == tasks[2].id)
+    #expect(panel.newTask == nil)
+    let all = try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false)
+    #expect(all.contains { $0.title == "Borrador" })
+    // ↑/↓ walk the list just opened, not the draft's.
+    panel.showPrevious()
+    #expect(panel.openTaskId == tasks[1].id)
+}
+
+@MainActor
+@Test func opening_a_draft_bumps_open_count() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, _) = try setup(dir, count: 0)
+    let phase = try app.store.phases(scope: nil)[0]
+    let panel = TaskPanelModel(app: app)
+    let before = panel.openCount
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    // The click on "+" must not read as a click on nothing, or the monitor closes the draft.
+    #expect(panel.openCount > before)
+    // The draft turning into its task is not a click opening something: a click outside
+    // that took the focus (and so created the task) still closes the panel.
+    let afterDraft = panel.openCount
+    panel.newTaskTitle = "Nueva"
+    #expect(panel.commitDraft() != nil)
+    #expect(panel.openCount == afterDraft)
+}

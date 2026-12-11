@@ -13,6 +13,8 @@ struct ProjectSummaryCard: View {
     @State private var header: ProjectHeaderModel?
     @State private var tasks: [TaskRecord] = []
     @State private var phasesById: [String: PhaseRecord] = [:]
+    /// Where "+" puts a new task: the first visible phase.
+    @State private var firstPhaseId: String?
     private var reloadKey: String { "\(project.id)#\(model.reloadCount)" }
 
     var body: some View {
@@ -25,6 +27,19 @@ struct ProjectSummaryCard: View {
                     Text(header?.breadcrumb ?? project.name)
                         .font(.title2.weight(.semibold))
                         .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button(L("Open space"), action: onOpen)
+                        .buttonStyle(.borderedProminent)
+                        // With the panel showing over Home, ↩ belongs to it.
+                        .keyboardShortcut(!(panel?.isOpen ?? false) ? .defaultAction : nil)
+                    Button {
+                        if let firstPhaseId { panel?.openDraft(scope: project.id, phaseId: firstPhaseId) }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .help(L("New task"))
+                    .accessibilityLabel(L("New task"))
+                    .disabled(firstPhaseId == nil || panel == nil)
                 }
                 if let header {
                     if !header.shortDescription.isEmpty {
@@ -59,11 +74,6 @@ struct ProjectSummaryCard: View {
                     }
                 }
                 if !tasks.isEmpty { taskList }
-                Button(L("Open space"), action: onOpen)
-                    .buttonStyle(.borderedProminent)
-                    // With a task open over Home, ↩ belongs to the panel.
-                    .keyboardShortcut(panel?.openTaskId == nil ? .defaultAction : nil)
-                    .padding(.top, 4)
             }
             .padding(24)
             .frame(maxWidth: 560, alignment: .leading)
@@ -127,6 +137,7 @@ struct ProjectSummaryCard: View {
             let all = try model.store.listTasks(scope: project.id, everywhere: false, pinnedOnly: false)
             let phases = try model.store.phases(scope: project.id)
             phasesById = Dictionary(phases.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            firstPhaseId = phases.filter { !$0.hidden }.min { $0.sort < $1.sort }?.id
             tasks = ProjectHeaderModel.openTasks(all, phases: phases)
             model.clearLoadFailure(source: "project-tasks")
         } catch {
