@@ -17,7 +17,9 @@ public struct BacklogGroup: Identifiable, Equatable {
 @Observable
 public final class BacklogModel {
     /// Chosen by the view; remembered per session by the session model.
-    public var grouping: BacklogGrouping = .collection
+    public var grouping: BacklogGrouping = .collection {
+        didSet { if grouping != oldValue { rebuild() } }
+    }
     public private(set) var pendingMove: PendingMove?
 
     @ObservationIgnored private let app: AppModel
@@ -26,6 +28,11 @@ public final class BacklogModel {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var observer: ReloadObserverToken?
     private var tasks: [TaskRecord] = []
+    /// The groups for `grouping`, rebuilt only when the tasks or the grouping change.
+    public private(set) var groups: [BacklogGroup] = []
+    @ObservationIgnored private var todayString = ""
+    @ObservationIgnored private var weekEndString = ""
+    @ObservationIgnored private let formatter = DateFormatter()
     private var phasesById: [String: PhaseRecord] = [:]
     private var phasesByScope: [String: [PhaseRecord]] = [:]
 
@@ -37,6 +44,10 @@ public final class BacklogModel {
         self.pinnedOnly = pinnedOnly
         self.now = now
         self.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
         load()
         observer = app.addReloadObserver { [weak self] in self?.load() }
     }
@@ -74,6 +85,7 @@ public final class BacklogModel {
             tasks = all
             phasesByScope = byScope
             phasesById = byId
+            rebuild()
             app.clearLoadFailure(source: Self.loadSource)
         } catch {
             app.reportLoadFailure(error, source: Self.loadSource, title: L("Couldn't load"))
@@ -82,12 +94,14 @@ public final class BacklogModel {
 
     // MARK: Reading
 
-    /// The groups for the current `grouping`, empty ones left out.
-    public var groups: [BacklogGroup] {
+    /// Recomputes today's bounds and the groups.
+    private func rebuild() {
+        todayString = string(today)
+        weekEndString = string(weekEnd)
         switch grouping {
-        case .collection: collectionGroups()
-        case .dueDate: dueDateGroups()
-        case .priority: priorityGroups()
+        case .collection: groups = collectionGroups()
+        case .dueDate: groups = dueDateGroups()
+        case .priority: groups = priorityGroups()
         }
     }
 
@@ -102,7 +116,7 @@ public final class BacklogModel {
     /// Open and past its due date. A task in a done phase is never overdue.
     public func isOverdue(_ task: TaskRecord) -> Bool {
         guard let due = task.dueDate, phase(of: task)?.done != true else { return false }
-        return due < string(today)
+        return due < todayString
     }
 
     // MARK: Writing
@@ -149,8 +163,8 @@ public final class BacklogModel {
     }
 
     private func dueDateGroups() -> [BacklogGroup] {
-        let today = string(today)
-        let nextWeek = string(weekEnd)
+        let today = todayString
+        let nextWeek = weekEndString
         var buckets: [String: [TaskRecord]] = [:]
         for task in tasks {
             let key: String
@@ -194,12 +208,5 @@ public final class BacklogModel {
         calendar.dateInterval(of: .weekOfYear, for: now())?.end ?? today.addingTimeInterval(7 * 86_400)
     }
 
-    private func string(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.timeZone = calendar.timeZone
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
-    }
+    private func string(_ date: Date) -> String { formatter.string(from: date) }
 }

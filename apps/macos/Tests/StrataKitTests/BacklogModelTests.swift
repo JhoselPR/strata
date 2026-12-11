@@ -184,3 +184,29 @@ private func sql(_ dir: URL, _ statement: String, _ app: AppModel) {
     #expect(m.tasks.isEmpty)
     #expect(!(try app.store.task(id: inProject.id).archived))
 }
+
+@MainActor
+@Test func groups_are_cached_until_reload_or_grouping_change() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let t = try task(app, "Late")
+    _ = try app.store.setTaskDates(id: t.id, start: nil, due: "2026-12-09")
+    app.reload()
+    var clockReads = 0
+    let m = BacklogModel(app: app, pinnedOnly: false, now: { clockReads += 1; return thursday }, calendar: calendar)
+    m.grouping = .dueDate
+    let settled = clockReads
+    // Reading, and asking about rows, does no new work.
+    #expect(m.groups.map(\.title) == ["Overdue"])
+    _ = m.groups
+    _ = m.orderedTaskIds
+    #expect(m.isOverdue(m.groups[0].tasks[0]))
+    #expect(clockReads == settled)
+    // A grouping change or a reload recomputes.
+    m.grouping = .priority
+    #expect(m.groups.map(\.title) == ["No priority"])
+    let afterGrouping = clockReads
+    app.reload()
+    #expect(clockReads > afterGrouping)
+}
