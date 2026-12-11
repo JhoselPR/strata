@@ -13,6 +13,7 @@ enum Motion {
     static let sidebarToggle: Animation = .easeInOut(duration: 0.3)
     static let peek: Animation = .easeOut(duration: 0.2)
     static let viewSwitch: Animation = .easeInOut(duration: 0.2)
+    static let panel: Animation = .easeOut(duration: 0.25)
 
     /// A movement, or a short fade with Reduce Motion.
     static func move(_ animation: Animation, reduce: Bool) -> Animation {

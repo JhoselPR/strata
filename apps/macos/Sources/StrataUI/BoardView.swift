@@ -7,14 +7,15 @@ struct BoardHost: View {
     /// The project id, or nil for General.
     let scope: String?
     let translucent: Bool
-    var onOpen: (String) -> Void = { _ in }
 
+    @Environment(TaskPanelModel.self) private var panel: TaskPanelModel?
     @State private var model: BoardModel?
 
     var body: some View {
         Group {
             if let model {
-                BoardView(model: model, translucent: translucent, onOpen: onOpen)
+                BoardView(model: model, translucent: translucent, openTaskId: panel?.openTaskId,
+                          onOpen: { open($0, in: model) })
             } else {
                 Color.clear
             }
@@ -24,12 +25,20 @@ struct BoardHost: View {
         }
         .onDisappear { model?.stop() }
     }
+
+    /// Opens the task in the panel; ↑/↓ there walk the task's own column.
+    private func open(_ taskId: String, in model: BoardModel) {
+        let column = model.phases.map { model.tasks(in: $0.id) }.first { $0.contains { $0.id == taskId } } ?? []
+        panel?.open(taskId, siblings: column.map(\.id))
+    }
 }
 
 /// The kanban board: one column per visible phase.
 struct BoardView: View {
     let model: BoardModel
     let translucent: Bool
+    /// The task open in the panel, if any: the board follows it and takes the keys back when it closes.
+    let openTaskId: String?
     let onOpen: (String) -> Void
 
     @FocusState private var focused: Bool
@@ -43,7 +52,7 @@ struct BoardView: View {
                     BoardColumn(
                         model: model, phase: phase, translucent: translucent,
                         addingIn: $addingIn, targetedCard: $targetedCard,
-                        onSelect: { model.select(taskId: $0); focused = true })
+                        onSelect: { model.select(taskId: $0); focused = true; onOpen($0) })
                 }
             }
             .padding(12)
@@ -54,6 +63,9 @@ struct BoardView: View {
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat], action: handleKey)
         .onAppear { focused = true }
+        .onChange(of: openTaskId) { _, new in
+            if let new { model.select(taskId: new) } else { focused = true }
+        }
         // Closing the new-task field hands the keyboard back to the board.
         .onChange(of: addingIn) { _, new in if new == nil { focused = true } }
         .alert(

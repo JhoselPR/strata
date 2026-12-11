@@ -11,6 +11,7 @@ struct MainWindow: View {
 
     @State private var sheet: GeneralSheet?
     @State private var searchTaps = 0
+    @State private var panel: TaskPanelModel?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -53,6 +54,10 @@ struct MainWindow: View {
                     // Crossfade between spaces.
                     .id(spaces.current)
                     .transition(.opacity)
+                    // The open task slides over the right of the card (or fills it in full screen).
+                    .overlay {
+                        if let panel { TaskPanelOverlay(panel: panel, app: model) }
+                    }
                 }
                 .animation(Motion.spaceSwitch, value: spaces.current)
                 .padding(.trailing, inset)
@@ -99,7 +104,10 @@ struct MainWindow: View {
         }
         .frame(minWidth: 640, minHeight: 400)
         .preferredColorScheme(colorScheme)
+        .environment(panel)
+        .onChange(of: spaces.current) { panel?.close() }
         .onAppear {
+            if panel == nil { panel = TaskPanelModel(app: model) }
             theme.show(spaces.current)
             // The theme follows the space in the same update (a swipe's landing never shows
             // the old gradient for a frame).

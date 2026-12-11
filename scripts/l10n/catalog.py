@@ -56,6 +56,21 @@ ES = {
 "New task":"Nueva tarea","Task title":"Título de la tarea","Move blocked":"Movimiento bloqueado","Move anyway":"Mover igualmente",
 "Other tasks depend on this one":"Otras tareas dependen de esta","Archive anyway":"Archivar igualmente","Blocked by %lld":"Bloqueada por %lld",
 }
+ES.update({
+"Add":"Añadir","Add date":"Añadir fecha","Add dependency":"Añadir dependencia","Add item":"Añadir elemento","Add labels":"Añadir etiquetas",
+"Agent":"Agente","App":"App","Assignee":"Responsable","Back to panel":"Volver al panel","Back to panel (⌘↩)":"Volver al panel (⌘↩)",
+"Checklist":"Checklist","Choose…":"Elegir…","Close":"Cerrar","Close (Esc)":"Cerrar (Esc)","Delete item":"Eliminar elemento",
+"Delete permanently":"Eliminar definitivamente","Delete this task permanently?":"¿Eliminar esta tarea definitivamente?",
+"Dependencies":"Dependencias","Description":"Descripción","Details":"Detalles","Done":"Hecho","Drag to reorder":"Arrastra para reordenar",
+"Due":"Fin","External":"Externa","Full screen":"Pantalla completa","Full screen (⌘↩)":"Pantalla completa (⌘↩)","History":"Historial",
+"Labels":"Etiquetas","More actions":"Más acciones","Move":"Mover","Move down":"Bajar","Move to another project":"Mover a otro proyecto",
+"Move to another project…":"Mover a otro proyecto…","Move up":"Subir","New label":"Nueva etiqueta","New person":"Nueva persona",
+"No assignee":"Sin responsable","No history yet":"Aún no hay historial","No labels yet":"Aún no hay etiquetas","No matching tasks":"Ninguna tarea coincide",
+"Not done":"Sin hacer","Note":"Nota","Pending":"Pendiente","Person":"Persona","Phase":"Fase","Priority":"Prioridad","Project":"Proyecto",
+"Remove date":"Quitar fecha","Remove dependency":"Quitar dependencia","Resolved":"Resuelta","Search tasks":"Buscar tareas","Start":"Inicio",
+"Task":"Tarea","This can't be undone.":"Esto no se puede deshacer.","This task is archived":"Esta tarea está archivada",
+"What are you waiting for?":"¿Qué estás esperando?",
+})
 # keys whose English value differs from the key
 EN_SPECIAL = {"a11y.pinned": ("Pinned", "Fijado"),
  "rule.only_from": ("Only from: %@", "Solo desde: %@"),
