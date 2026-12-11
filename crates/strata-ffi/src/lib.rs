@@ -4,14 +4,17 @@
 //! space as `scope: Option<String>` (`None` is General, `Some(id)` a project).
 //! Every method is a thin conversion over one core call.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use chrono::NaiveDate;
 use strata_core::{
-    Background, Collection, CollectionPatch, Error, Id, NewCollection, NewProject, Origin,
-    Project, ProjectPatch, ReminderSetting, Scope, Store, Theme, ThemeMode,
+    Background, ChecklistItem, Collection, CollectionPatch, Dependency, DependencyKind,
+    DependencyView, Error, Event, Id, Label, NewCollection, NewDependency, NewProject, NewTask,
+    Origin, Person, Phase, Priority, Project, ProjectPatch, ReminderSetting, Scope, Store, Task,
+    TaskPatch, TaskQuery, Theme, ThemeMode,
 };
 
 uniffi::setup_scaffolding!();
@@ -327,6 +330,237 @@ impl From<ReminderRecord> for ReminderSetting {
     }
 }
 
+
+// ------------------------------------------------------------ task records
+
+/// A task as the board shows it; the counters come from one `task_stats` call.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TaskRecord {
+    pub id: String,
+    /// `None` is General, `Some(id)` a project.
+    pub scope: Option<String>,
+    pub display_id: String,
+    pub title: String,
+    pub description_md: String,
+    pub phase_id: String,
+    pub sort: f64,
+    /// 0 none, 1 low, 2 medium, 3 high, 4 urgent.
+    pub priority: u8,
+    pub label_ids: Vec<String>,
+    pub assignee_id: Option<String>,
+    pub start_date: Option<String>,
+    pub due_date: Option<String>,
+    pub pinned: bool,
+    pub archived: bool,
+    pub checklist_done: u32,
+    pub checklist_total: u32,
+    pub pending_dependencies: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PhaseRecord {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub sort: f64,
+    pub done: bool,
+    pub hidden: bool,
+    pub wip_limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LabelRecord {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PersonRecord {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChecklistItemRecord {
+    pub id: String,
+    pub text: String,
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DependencyKindRecord {
+    Person,
+    External,
+    Task,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DependencyRecord {
+    pub id: String,
+    pub kind: DependencyKindRecord,
+    pub person_id: Option<String>,
+    pub note: String,
+    pub text: Option<String>,
+    pub target_task_id: Option<String>,
+    pub resolved: bool,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum NewDependencyRecord {
+    Person { person_id: String, note: String },
+    External { text: String },
+    Task { task_id: String },
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HistoryEventRecord {
+    /// RFC 3339.
+    pub at: String,
+    /// `"user"` or `"mcp"`.
+    pub origin: String,
+    pub table: String,
+    pub entity_id: String,
+    pub field: String,
+    pub old_json: Option<String>,
+    pub new_json: Option<String>,
+}
+
+fn scope_string(s: Scope) -> Option<String> {
+    match s {
+        Scope::General => None,
+        Scope::Project(id) => Some(id.to_string()),
+    }
+}
+
+impl From<Phase> for PhaseRecord {
+    fn from(p: Phase) -> Self {
+        PhaseRecord {
+            id: p.id.to_string(),
+            name: p.name,
+            color: p.color,
+            sort: p.sort,
+            done: p.done,
+            hidden: p.hidden,
+            wip_limit: p.rules.wip_limit,
+        }
+    }
+}
+
+impl From<Label> for LabelRecord {
+    fn from(l: Label) -> Self {
+        LabelRecord { id: l.id.to_string(), name: l.name, color: l.color }
+    }
+}
+
+impl From<Person> for PersonRecord {
+    fn from(p: Person) -> Self {
+        PersonRecord { id: p.id.to_string(), name: p.name, color: p.color }
+    }
+}
+
+impl From<ChecklistItem> for ChecklistItemRecord {
+    fn from(c: ChecklistItem) -> Self {
+        ChecklistItemRecord { id: c.id.to_string(), text: c.text, done: c.done }
+    }
+}
+
+impl From<DependencyView> for DependencyRecord {
+    fn from(v: DependencyView) -> Self {
+        let Dependency { id, kind, person_id, note, text, target_task_id, .. } = v.dep;
+        DependencyRecord {
+            id: id.to_string(),
+            kind: match kind {
+                DependencyKind::Person => DependencyKindRecord::Person,
+                DependencyKind::External => DependencyKindRecord::External,
+                DependencyKind::Task => DependencyKindRecord::Task,
+            },
+            person_id: person_id.map(|i| i.to_string()),
+            note,
+            text,
+            target_task_id: target_task_id.map(|i| i.to_string()),
+            resolved: v.resolved,
+            label: v.label,
+        }
+    }
+}
+
+impl From<Event> for HistoryEventRecord {
+    fn from(e: Event) -> Self {
+        HistoryEventRecord {
+            at: e.at.to_rfc3339(),
+            origin: match e.origin {
+                Origin::User => "user",
+                Origin::Mcp => "mcp",
+            }
+            .into(),
+            table: e.table,
+            entity_id: e.entity_id.to_string(),
+            field: e.field,
+            old_json: e.old.map(|v| v.to_string()),
+            new_json: e.new.map(|v| v.to_string()),
+        }
+    }
+}
+
+fn priority(n: u8) -> Res<Priority> {
+    Ok(match n {
+        0 => Priority::None,
+        1 => Priority::Low,
+        2 => Priority::Medium,
+        3 => Priority::High,
+        4 => Priority::Urgent,
+        n => return Err(validation("priority.invalid", &n.to_string())),
+    })
+}
+
+fn opt_date(s: Option<String>) -> Res<Option<NaiveDate>> {
+    s.as_deref().map(date).transpose()
+}
+
+/// Builds records for `tasks` with one `task_stats` call and one project-key map.
+fn task_records(store: &Store, tasks: Vec<Task>) -> strata_core::Result<Vec<TaskRecord>> {
+    let ids: Vec<Id> = tasks.iter().map(|t| t.id).collect();
+    let stats = store.task_stats(&ids)?;
+    let keys: HashMap<Id, String> =
+        store.list_projects(true)?.into_iter().map(|p| (p.id, p.key)).collect();
+    Ok(tasks
+        .into_iter()
+        .zip(stats)
+        .map(|(t, st)| {
+            let key = match t.scope {
+                Scope::General => "GEN".to_owned(),
+                Scope::Project(p) => keys.get(&p).cloned().unwrap_or_else(|| p.to_string()),
+            };
+            TaskRecord {
+                id: t.id.to_string(),
+                scope: scope_string(t.scope),
+                display_id: format!("{key}-{}", t.number),
+                title: t.title,
+                description_md: t.description_md,
+                phase_id: t.phase_id.to_string(),
+                sort: t.sort,
+                priority: t.priority as u8,
+                label_ids: t.label_ids.iter().map(|i| i.to_string()).collect(),
+                assignee_id: t.assignee_id.map(|i| i.to_string()),
+                start_date: t.start_date.map(|d| d.to_string()),
+                due_date: t.due_date.map(|d| d.to_string()),
+                pinned: t.pinned,
+                archived: t.archived_at.is_some(),
+                checklist_done: st.checklist_done,
+                checklist_total: st.checklist_total,
+                pending_dependencies: st.pending_dependencies,
+            }
+        })
+        .collect())
+}
+
+fn task_record(store: &Store, task: Task) -> strata_core::Result<TaskRecord> {
+    Ok(task_records(store, vec![task])?.remove(0))
+}
+
 // ------------------------------------------------------------ conversions
 
 fn id(s: &str) -> Res<Id> {
@@ -372,6 +606,14 @@ impl StrataStore {
             .lock()
             .map_err(|_| StrataError::Other { message: "store lock poisoned".into() })?;
         f(&mut guard).map_err(|e| error_from_core(&guard, e))
+    }
+
+    fn patch_task(&self, id_: String, patch: TaskPatch) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        self.with(|s| {
+            let t = s.update_task(tid, patch)?;
+            task_record(s, t)
+        })
     }
 }
 
@@ -578,6 +820,258 @@ impl StrataStore {
 
     pub fn attachment_path(&self, rel: String) -> Res<String> {
         self.with(|s| s.attachment_path(&rel)).map(|p| p.to_string_lossy().into_owned())
+    }
+
+    // Tasks: reads
+
+    /// `everywhere` lists every non-archived task and ignores `scope_`.
+    pub fn list_tasks(
+        &self,
+        scope_: Option<String>,
+        everywhere: bool,
+        pinned_only: bool,
+    ) -> Res<Vec<TaskRecord>> {
+        let scope = if everywhere { None } else { Some(scope(scope_)?) };
+        self.with(|s| {
+            let tasks = s.list_tasks(&TaskQuery { scope, pinned_only, ..Default::default() })?;
+            task_records(s, tasks)
+        })
+    }
+
+    pub fn task(&self, id_: String) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        self.with(|s| task_record(s, s.task(tid)?))
+    }
+
+    pub fn list_archived_tasks(&self, project: Option<String>) -> Res<Vec<TaskRecord>> {
+        let pid = project.as_deref().map(id).transpose()?;
+        self.with(|s| task_records(s, s.list_archived(pid)?.tasks))
+    }
+
+    pub fn phases(&self, scope_: Option<String>) -> Res<Vec<PhaseRecord>> {
+        let scope = scope(scope_)?;
+        Ok(self.with(|s| s.phases(scope))?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn labels(&self, scope_: Option<String>) -> Res<Vec<LabelRecord>> {
+        let scope = scope(scope_)?;
+        Ok(self.with(|s| s.list_labels(scope))?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn people(&self) -> Res<Vec<PersonRecord>> {
+        Ok(self.with(|s| s.list_people())?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn checklist(&self, task_id: String) -> Res<Vec<ChecklistItemRecord>> {
+        let tid = id(&task_id)?;
+        Ok(self.with(|s| s.checklist(tid))?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn dependencies(&self, task_id: String) -> Res<Vec<DependencyRecord>> {
+        let tid = id(&task_id)?;
+        Ok(self.with(|s| s.dependencies(tid))?.into_iter().map(Into::into).collect())
+    }
+
+    /// Newest first.
+    pub fn task_history(&self, task_id: String) -> Res<Vec<HistoryEventRecord>> {
+        let tid = id(&task_id)?;
+        Ok(self.with(|s| s.task_history(tid))?.into_iter().map(Into::into).collect())
+    }
+
+    // Tasks: writes
+
+    pub fn create_task(
+        &self,
+        scope_: Option<String>,
+        title: String,
+        phase_id: Option<String>,
+        description: String,
+    ) -> Res<TaskRecord> {
+        let scope = scope(scope_)?;
+        let phase_id = phase_id.as_deref().map(id).transpose()?;
+        self.with(|s| {
+            let t = s.create_task(NewTask {
+                scope,
+                title,
+                phase_id,
+                description_md: description,
+                ..Default::default()
+            })?;
+            task_record(s, t)
+        })
+    }
+
+    pub fn set_task_title(&self, id_: String, title: String) -> Res<TaskRecord> {
+        self.patch_task(id_, TaskPatch { title: Some(title), ..Default::default() })
+    }
+
+    pub fn set_task_description(&self, id_: String, text: String) -> Res<TaskRecord> {
+        self.patch_task(id_, TaskPatch { description_md: Some(text), ..Default::default() })
+    }
+
+    pub fn set_task_priority(&self, id_: String, priority_: u8) -> Res<TaskRecord> {
+        let p = priority(priority_)?;
+        self.patch_task(id_, TaskPatch { priority: Some(p), ..Default::default() })
+    }
+
+    pub fn set_task_labels(&self, id_: String, label_ids: Vec<String>) -> Res<TaskRecord> {
+        let ids = label_ids.iter().map(|s| id(s)).collect::<Res<Vec<_>>>()?;
+        self.patch_task(id_, TaskPatch { label_ids: Some(ids), ..Default::default() })
+    }
+
+    pub fn set_task_assignee(&self, id_: String, person_id: Option<String>) -> Res<TaskRecord> {
+        let pid = person_id.as_deref().map(id).transpose()?;
+        self.patch_task(id_, TaskPatch { assignee_id: Some(pid), ..Default::default() })
+    }
+
+    pub fn set_task_dates(
+        &self,
+        id_: String,
+        start: Option<String>,
+        due: Option<String>,
+    ) -> Res<TaskRecord> {
+        let (start, due) = (opt_date(start)?, opt_date(due)?);
+        self.patch_task(
+            id_,
+            TaskPatch { start_date: Some(start), due_date: Some(due), ..Default::default() },
+        )
+    }
+
+    pub fn set_task_pinned(&self, id_: String, pinned: bool) -> Res<TaskRecord> {
+        self.patch_task(id_, TaskPatch { pinned: Some(pinned), ..Default::default() })
+    }
+
+    pub fn move_task(
+        &self,
+        id_: String,
+        phase_id: String,
+        before: Option<String>,
+        force: bool,
+    ) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        let to = strata_core::MoveTo {
+            phase_id: id(&phase_id)?,
+            before: before.as_deref().map(id).transpose()?,
+        };
+        self.with(|s| {
+            let t = s.move_task(tid, to, force)?;
+            task_record(s, t)
+        })
+    }
+
+    pub fn move_task_to_scope(
+        &self,
+        id_: String,
+        scope_: Option<String>,
+        phase_id: Option<String>,
+    ) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        let target = scope(scope_)?;
+        let phase_id = phase_id.as_deref().map(id).transpose()?;
+        self.with(|s| {
+            let t = s.move_task_to_scope(tid, target, phase_id)?;
+            task_record(s, t)
+        })
+    }
+
+    pub fn archive_task(&self, id_: String, force: bool) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        self.with(|s| {
+            let t = s.archive_task(tid, force)?;
+            task_record(s, t)
+        })
+    }
+
+    pub fn restore_task(&self, id_: String) -> Res<TaskRecord> {
+        let tid = id(&id_)?;
+        self.with(|s| {
+            let t = s.restore_task(tid)?;
+            task_record(s, t)
+        })
+    }
+
+    pub fn delete_task_permanently(&self, id_: String) -> Res<()> {
+        let tid = id(&id_)?;
+        self.with(|s| s.delete_task_permanently(tid))
+    }
+
+    // Labels, people, checklist and dependencies
+
+    pub fn create_label(&self, scope_: Option<String>, name: String, color: String) -> Res<LabelRecord> {
+        let scope = scope(scope_)?;
+        self.with(|s| s.create_label(scope, &name, &color)).map(Into::into)
+    }
+
+    pub fn create_person(&self, name: String, color: String) -> Res<PersonRecord> {
+        self.with(|s| s.create_person(&name, &color)).map(Into::into)
+    }
+
+    pub fn add_checklist_item(&self, task_id: String, text: String) -> Res<ChecklistItemRecord> {
+        let tid = id(&task_id)?;
+        self.with(|s| s.add_checklist_item(tid, &text)).map(Into::into)
+    }
+
+    pub fn set_checklist_done(&self, id_: String, done: bool) -> Res<ChecklistItemRecord> {
+        let cid = id(&id_)?;
+        self.with(|s| s.set_checklist_done(cid, done)).map(Into::into)
+    }
+
+    pub fn update_checklist_text(&self, id_: String, text: String) -> Res<ChecklistItemRecord> {
+        let cid = id(&id_)?;
+        self.with(|s| s.update_checklist_text(cid, &text)).map(Into::into)
+    }
+
+    pub fn remove_checklist_item(&self, id_: String) -> Res<()> {
+        let cid = id(&id_)?;
+        self.with(|s| s.remove_checklist_item(cid))
+    }
+
+    pub fn reorder_checklist_item(&self, id_: String, index: u32) -> Res<ChecklistItemRecord> {
+        let cid = id(&id_)?;
+        self.with(|s| s.reorder_checklist_item(cid, index as usize)).map(Into::into)
+    }
+
+    pub fn add_dependency(
+        &self,
+        task_id: String,
+        new: NewDependencyRecord,
+    ) -> Res<DependencyRecord> {
+        let tid = id(&task_id)?;
+        let new = match new {
+            NewDependencyRecord::Person { person_id, note } => {
+                NewDependency::Person { person_id: id(&person_id)?, note }
+            }
+            NewDependencyRecord::External { text } => NewDependency::External { text },
+            NewDependencyRecord::Task { task_id } => NewDependency::Task { task_id: id(&task_id)? },
+        };
+        self.with(|s| {
+            let dep = s.add_dependency(tid, new)?;
+            // Re-read for the computed `resolved` and `label`.
+            let view = s
+                .dependencies(tid)?
+                .into_iter()
+                .find(|v| v.dep.id == dep.id)
+                .ok_or_else(|| Error::NotFound { kind: "dependency", id: dep.id.to_string() })?;
+            Ok(DependencyRecord::from(view))
+        })
+    }
+
+    pub fn set_dependency_resolved(&self, id_: String, resolved: bool) -> Res<DependencyRecord> {
+        let did = id(&id_)?;
+        self.with(|s| {
+            let dep = s.set_dependency_resolved(did, resolved)?;
+            let view = s
+                .dependencies(dep.task_id)?
+                .into_iter()
+                .find(|v| v.dep.id == dep.id)
+                .ok_or_else(|| Error::NotFound { kind: "dependency", id: dep.id.to_string() })?;
+            Ok(DependencyRecord::from(view))
+        })
+    }
+
+    pub fn remove_dependency(&self, id_: String) -> Res<()> {
+        let did = id(&id_)?;
+        self.with(|s| s.remove_dependency(did))
     }
 
     // Undo
