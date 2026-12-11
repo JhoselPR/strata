@@ -154,6 +154,7 @@
 "New task" = "Nueva tarea";
 "New…" = "Nueva…";
 "Next Space" = "Espacio siguiente";
+"Next month" = "Mes siguiente";
 "Next: %@" = "Siguiente: %@";
 "No archived projects" = "No hay proyectos archivados";
 "No archived tasks" = "No hay tareas archivadas";
@@ -187,6 +188,7 @@
 "Pin" = "Fijar";
 "Pinned" = "Fijadas";
 "Previous Space" = "Espacio anterior";
+"Previous month" = "Mes anterior";
 "Priority" = "Prioridad";
 "Priority: high" = "Prioridad: alta";
 "Priority: low" = "Prioridad: baja";

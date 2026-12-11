@@ -154,6 +154,7 @@
 "New task" = "New task";
 "New…" = "New…";
 "Next Space" = "Next Space";
+"Next month" = "Next month";
 "Next: %@" = "Next: %@";
 "No archived projects" = "No archived projects";
 "No archived tasks" = "No archived tasks";
@@ -187,6 +188,7 @@
 "Pin" = "Pin";
 "Pinned" = "Pinned";
 "Previous Space" = "Previous Space";
+"Previous month" = "Previous month";
 "Priority" = "Priority";
 "Priority: high" = "Priority: high";
 "Priority: low" = "Priority: low";

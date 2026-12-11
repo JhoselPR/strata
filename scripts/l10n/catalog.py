@@ -64,7 +64,7 @@ ES.update({
 "Phase: %@":"Fase: %@","This week":"Esta semana","Urgent":"Urgente",
 })
 ES.update({
-"Add":"Añadir","Add date":"Añadir fecha","Add dependency":"Añadir dependencia","Add item":"Añadir elemento","Add labels":"Añadir etiquetas",
+"Add":"Añadir","Previous month":"Mes anterior","Next month":"Mes siguiente","Add date":"Añadir fecha","Add dependency":"Añadir dependencia","Add item":"Añadir elemento","Add labels":"Añadir etiquetas",
 "Agent":"Agente","App":"App","Assignee":"Responsable","Back to panel":"Volver al panel","Back to panel (⌘↩)":"Volver al panel (⌘↩)",
 "Checklist":"Checklist","Choose…":"Elegir…","Close":"Cerrar","Close (Esc)":"Cerrar (Esc)","Delete item":"Eliminar elemento",
 "Delete permanently":"Eliminar definitivamente","Delete this task permanently?":"¿Eliminar esta tarea definitivamente?",

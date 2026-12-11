@@ -261,43 +261,32 @@ struct PersonBadge: View {
 }
 
 /// A date that can be empty: "Add date" until one is picked, then the date and a clear button.
-/// Either pill opens a calendar; only picking a day writes (browsing months does not).
+/// Either pill opens a month grid; clicking any day writes it and closes (browsing months does not write).
 struct DateField: View {
     let value: String?
     let onChange: (String?) -> Void
     @State private var open = false
-    @State private var selection = Date()
-
-    private static var calendar: Calendar {
-        var c = Calendar(identifier: .gregorian)
-        c.firstWeekday = 2
-        c.locale = AppLanguage.locale
-        return c
-    }
 
     var body: some View {
+        let date = value.flatMap(TaskDates.date)
+        let shown = date.map { $0.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.locale)) }
         HStack(spacing: 4) {
-            Button { selection = value.flatMap(TaskDates.date) ?? Date(); open = true } label: {
+            Button { open = true } label: {
                 PillLabel {
-                    if let value, let date = TaskDates.date(value) {
-                        Text(verbatim: "📅 " + date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.locale)))
+                    if let shown {
+                        Text(verbatim: "📅 " + shown)
                     } else {
                         Text(L("Add date")).foregroundStyle(.secondary)
                     }
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(shown ?? L("Add date"))
             .popover(isPresented: $open, arrowEdge: .bottom) {
-                DatePicker("", selection: $selection, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .environment(\.locale, AppLanguage.locale)
-                    .environment(\.calendar, Self.calendar)
-                    .padding(12)
-                    .onChange(of: selection) { _, new in
-                        onChange(TaskDates.string(new))
-                        open = false
-                    }
+                MonthGrid(selected: date) { picked in
+                    onChange(TaskDates.string(picked))
+                    open = false
+                }
             }
             if value != nil {
                 Button { onChange(nil) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
@@ -306,6 +295,92 @@ struct DateField: View {
                     .accessibilityLabel(L("Remove date"))
             }
         }
+    }
+}
+
+/// A Monday-first month calendar. Today is only marked; the chosen day is filled.
+private struct MonthGrid: View {
+    let selected: Date?
+    let onPick: (Date) -> Void
+    @State private var month: Date
+
+    private let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.firstWeekday = 2
+        c.locale = AppLanguage.locale
+        return c
+    }()
+
+    init(selected: Date?, onPick: @escaping (Date) -> Void) {
+        self.selected = selected
+        self.onPick = onPick
+        var c = Calendar(identifier: .gregorian)
+        c.firstWeekday = 2
+        _month = State(initialValue: c.dateInterval(of: .month, for: selected ?? Date())?.start ?? Date())
+    }
+
+    private func shift(_ months: Int) {
+        month = calendar.date(byAdding: .month, value: months, to: month) ?? month
+    }
+
+    /// The month's days, padded with nils so the first lines up under its weekday.
+    private var cells: [Date?] {
+        guard let days = calendar.range(of: .day, in: .month, for: month) else { return [] }
+        let lead = (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7
+        return Array(repeating: nil, count: lead)
+            + days.compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: month) }
+    }
+
+    private var weekdays: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let start = calendar.firstWeekday - 1
+        return Array(symbols[start...] + symbols[..<start])
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(verbatim: month.formatted(.dateTime.month(.wide).year().locale(AppLanguage.locale)).capitalized)
+                    .font(.headline)
+                Spacer()
+                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(L("Previous month"))
+                Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(L("Next month"))
+            }
+            .buttonStyle(.plain)
+            let columns = Array(repeating: GridItem(.fixed(30), spacing: 2), count: 7)
+            LazyVGrid(columns: columns, spacing: 2) {
+                ForEach(Array(weekdays.enumerated()), id: \.offset) { _, name in
+                    Text(verbatim: name).font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
+                    if let day { dayButton(day) } else { Color.clear.frame(height: 28) }
+                }
+            }
+        }
+        .padding(12)
+    }
+
+    private func dayButton(_ day: Date) -> some View {
+        let isSelected = selected.map { calendar.isDate($0, inSameDayAs: day) } ?? false
+        let isToday = calendar.isDateInToday(day)
+        return Button { onPick(day) } label: {
+            Text(verbatim: String(calendar.component(.day, from: day)))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .frame(width: 30, height: 28)
+                .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .overlay {
+                    if isToday && !isSelected {
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 1)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(day.formatted(.dateTime.day().month(.wide).year().locale(AppLanguage.locale)))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
