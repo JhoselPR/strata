@@ -11,6 +11,8 @@ struct MainWindow: View {
 
     @State private var sheet: GeneralSheet?
     @State private var searchTaps = 0
+    /// Where the window backdrop is drawn, in global coordinates: the task panel shows its slice of it.
+    @State private var backdropFrame: CGRect = .zero
     /// Owned by the app so the session can restore the open task before the first frame.
     let panel: TaskPanelModel
     @Environment(\.colorScheme) private var scheme
@@ -22,6 +24,7 @@ struct MainWindow: View {
     var body: some View {
         ZStack(alignment: .leading) {
             ThemeBackground(theme: theme.draft)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { backdropFrame = $0 }
                 // Between spaces only: editing the theme has no extra animation.
                 .animation(Motion.spaceSwitch, value: theme.space)
             // During a space swipe the neighbour's gradient fades in as it slides over.
@@ -57,7 +60,8 @@ struct MainWindow: View {
                     .transition(.opacity)
                     // The open task slides over the right of the card (or fills it in full screen).
                     .overlay {
-                        TaskPanelOverlay(panel: panel, app: model, theme: theme.draft, dark: scheme == .dark)
+                        TaskPanelOverlay(panel: panel, app: model, theme: theme.draft, dark: scheme == .dark,
+                                         backdropFrame: backdropFrame)
                     }
                 }
                 .animation(Motion.spaceSwitch, value: spaces.current)

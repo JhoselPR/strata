@@ -6,6 +6,8 @@ import StrataKit
 /// Window backdrop: the theme's gradient over the system background, plus grain.
 struct ThemeBackground: View {
     let theme: ThemeRecord
+    /// Off when the backdrop is drawn at an explicit frame (a slice of it, behind the task panel).
+    var ignoresSafeArea = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -21,7 +23,7 @@ struct ThemeBackground: View {
                 .blendMode(.overlay)
                 .opacity(Double(theme.grain) * 0.25)
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: ignoresSafeArea ? .all : [])
         .allowsHitTesting(false)
     }
 

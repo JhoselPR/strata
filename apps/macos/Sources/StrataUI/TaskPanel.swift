@@ -40,6 +40,8 @@ struct TaskPanelOverlay: View {
     /// The active theme and the window's mode: the panel sits on the same backdrop as the window edge.
     let theme: ThemeRecord
     let dark: Bool
+    /// Where the window draws that backdrop, in global coordinates.
+    let backdropFrame: CGRect
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var panelFrame: CGRect = .zero
     @State private var monitor = OutsideClickMonitor()
@@ -86,11 +88,20 @@ struct TaskPanelOverlay: View {
         .onDisappear { monitor.stop() }
     }
 
-    /// The window edge's backdrop, drawn in the window's mode (the card may have switched its own).
+    /// The slice of the window's backdrop behind the panel: the gradient at the window's size,
+    /// shifted by the panel's position, so it matches the edge beside the card. Drawn in the
+    /// window's mode (the card may have switched its own).
     private var backdrop: some View {
-        ThemeBackground(theme: theme)
-            .environment(\.colorScheme, dark ? .dark : .light)
-            .clipped()
+        GeometryReader { proxy in
+            let own = proxy.frame(in: .global)
+            let window = backdropFrame.isEmpty ? own : backdropFrame
+            ThemeBackground(theme: theme, ignoresSafeArea: false)
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .frame(width: window.width, height: window.height)
+                .offset(x: window.minX - own.minX, y: window.minY - own.minY)
+        }
+        .clipped()
+        .allowsHitTesting(false)
     }
 
     /// The mode the panel's text takes so it reads on that backdrop, as the sidebar does.
