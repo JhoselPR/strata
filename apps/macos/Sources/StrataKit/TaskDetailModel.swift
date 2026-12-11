@@ -362,3 +362,17 @@ public enum ChecklistOrder {
         return (0..<count).contains(t) && t != index ? t : nil
     }
 }
+
+/// Natural order of task display ids ("AA-2" before "AA-10"): project key, then number.
+public enum DisplayId {
+    public static func precedes(_ a: String, _ b: String) -> Bool {
+        let (ka, na) = split(a), (kb, nb) = split(b)
+        if ka != kb { return ka.localizedStandardCompare(kb) == .orderedAscending }
+        return na < nb
+    }
+
+    private static func split(_ id: String) -> (String, Int) {
+        guard let dash = id.lastIndex(of: "-") else { return (id, 0) }
+        return (String(id[..<dash]), Int(id[id.index(after: dash)...]) ?? 0)
+    }
+}

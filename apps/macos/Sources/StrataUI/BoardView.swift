@@ -288,7 +288,11 @@ private struct NewTaskField: View {
                     title = ""
                     addingIn = nil
                 }
-                .onAppear { fieldFocused = true }
+                // After the field is in the window: focusing in the same pass is lost.
+                .task {
+                    await Task.yield()
+                    fieldFocused = true
+                }
         } else {
             Button {
                 addingIn = phase.id

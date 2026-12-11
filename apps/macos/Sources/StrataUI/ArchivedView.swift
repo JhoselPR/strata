@@ -18,16 +18,18 @@ struct ArchivedView: View {
 /// Owns the `ArchivedTasksModel` while the view is shown.
 private struct ArchivedTasksHost: View {
     let app: AppModel
-    @State private var model: ArchivedTasksModel?
+    @State private var model: ArchivedTasksModel
+
+    // Created up front: a row-less Group inside a List never gets `onAppear`.
+    init(app: AppModel) {
+        self.app = app
+        _model = State(initialValue: ArchivedTasksModel(app: app))
+    }
 
     var body: some View {
-        Group {
-            if let model { ArchivedTasksSection(model: model, app: app) }
-        }
-        .onAppear {
-            if let model { model.start() } else { model = ArchivedTasksModel(app: app) }
-        }
-        .onDisappear { model?.stop() }
+        ArchivedTasksSection(model: model, app: app)
+            .onAppear { model.start() }
+            .onDisappear { model.stop() }
     }
 }
 

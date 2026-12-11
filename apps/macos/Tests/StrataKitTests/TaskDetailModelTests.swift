@@ -299,3 +299,8 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
     #expect(model.history.first?.text != "Created")
     #expect(model.history.map(\.date) == model.history.map(\.date).sorted(by: >))
 }
+
+@Test func display_ids_sort_by_key_then_number() {
+    let ids = ["AA-10", "AA-2", "BB-1", "AA-1", "AA-11"]
+    #expect(ids.sorted(by: DisplayId.precedes) == ["AA-1", "AA-2", "AA-10", "AA-11", "BB-1"])
+}

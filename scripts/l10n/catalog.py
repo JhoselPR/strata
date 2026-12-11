@@ -48,7 +48,7 @@ ES = {
 "Priority: none":"Prioridad: ninguna","Priority: low":"Prioridad: baja","Priority: medium":"Prioridad: media","Priority: high":"Prioridad: alta","Priority: urgent":"Prioridad: urgente",
 "Labels: %@":"Etiquetas: %@","Labels removed":"Etiquetas quitadas","Assignee: %@":"Responsable: %@","Assignee removed":"Responsable quitado",
 "Start date: %@":"Fecha de inicio: %@","Start date removed":"Fecha de inicio quitada","Due date: %@":"Fecha de fin: %@","Due date removed":"Fecha de fin quitada",
-"Task pinned":"Tarea fijada","Task unpinned":"Tarea desfijada","Task archived":"Tarea archivada","Restored":"Restaurada","Moved despite a phase rule":"Movida pese a una regla de fase",
+"Title: “%@”":"Título: «%@»","Description changed":"Descripción cambiada","Reordered":"Reordenada","Task pinned":"Tarea fijada","Task unpinned":"Tarea desfijada","Task archived":"Tarea archivada","Restored":"Restaurada","Moved despite a phase rule":"Movida pese a una regla de fase",
 "Checklist: added “%@”":"Checklist: añadido «%@»","Checklist: removed “%@”":"Checklist: quitado «%@»","Checklist: “%@” done":"Checklist: «%@» hecho",
 "Checklist: “%@” reopened":"Checklist: «%@» reabierto","Checklist: “%@” edited":"Checklist: «%@» editado",
 "Dependency added: %@":"Dependencia añadida: %@","Dependency added":"Dependencia añadida","Dependency removed: %@":"Dependencia quitada: %@","Dependency removed":"Dependencia quitada",

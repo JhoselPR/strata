@@ -95,6 +95,7 @@
 "Dependency resolved" = "Dependency resolved";
 "Dependency resolved: %@" = "Dependency resolved: %@";
 "Description" = "Description";
+"Description changed" = "Description changed";
 "Details" = "Details";
 "Done" = "Done";
 "Drag to reorder (⌥⌘↑/↓)" = "Drag to reorder (⌥⌘↑/↓)";
@@ -207,6 +208,7 @@
 "Rename collection" = "Rename collection";
 "Rename project" = "Rename project";
 "Rename…" = "Rename…";
+"Reordered" = "Reordered";
 "Resolved" = "Resolved";
 "Restart Strata to change the language?" = "Restart Strata to change the language?";
 "Restart now" = "Restart now";
@@ -243,6 +245,7 @@
 "This color is lighter than usual in this mode; the text adjusts to stay readable." = "This color is lighter than usual in this mode; the text adjusts to stay readable.";
 "This task is archived" = "This task is archived";
 "This week" = "This week";
+"Title: “%@”" = "Title: “%@”";
 "Type a key of 2 to 4 letters" = "Type a key of 2 to 4 letters";
 "Undo" = "Undo";
 "Undo %@" = "Undo %@";

@@ -33,10 +33,14 @@ public enum HistoryText {
         bundle: Bundle = Strings.bundle
     ) -> [HistoryLine] {
         let rows = rowIndex(events)
+        // A move writes `sort` along with `phase_id`: the move already says it.
+        let moved = Set(events.filter { $0.table == "tasks" && $0.field == "phase_id" }.map { "\($0.entityId)|\($0.at)" })
         let formatter = ISO8601DateFormatter()
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return events.enumerated().compactMap { index, e in
+            if e.table == "tasks", e.field == "updated_at" { return nil }
+            if e.table == "tasks", e.field == "sort", moved.contains("\(e.entityId)|\(e.at)") { return nil }
             guard let text = text(e, taskId: taskId, context: context, rows: rows, bundle: bundle) else { return nil }
             let date = formatter.date(from: e.at) ?? fractional.date(from: e.at) ?? .distantPast
             return HistoryLine(id: "\(index)", text: text, date: date, byAgent: e.origin == "mcp")
@@ -153,14 +157,14 @@ public enum HistoryText {
 
     private static func taskText(
         _ e: HistoryEventRecord, taskId: String, context: HistoryContext, bundle: Bundle
-    ) -> String {
+    ) -> String? {
         if e.entityId != taskId {
             if e.field == "phase_id" {
                 let task = context.tasks[e.entityId] ?? e.entityId
                 let phase = string(e.newJson).flatMap { context.phases[$0] } ?? ""
                 return L("\(task) moved to \(phase)", bundle: bundle)
             }
-            return L("Updated", bundle: bundle)
+            return nil
         }
         switch e.field {
         case "*":
@@ -192,6 +196,13 @@ public enum HistoryText {
         case "archived_at":
             return e.newJson == nil || e.newJson == "null"
                 ? L("Restored", bundle: bundle) : L("Task archived", bundle: bundle)
+        case "title":
+            let title = string(e.newJson) ?? ""
+            return L("Title: “\(title)”", bundle: bundle)
+        case "description_md":
+            return L("Description changed", bundle: bundle)
+        case "sort":
+            return L("Reordered", bundle: bundle)
         case "rule_override":
             return L("Moved despite a phase rule", bundle: bundle)
         default:

@@ -14,13 +14,14 @@ extension TaskDates {
     static func string(_ date: Date) -> String { iso.string(from: date) }
 }
 
+/// Just the level: the row's own title already says "Priority".
 func priorityName(_ priority: UInt8) -> String {
     switch priority {
-    case 1: L("Priority: low")
-    case 2: L("Priority: medium")
-    case 3: L("Priority: high")
-    case 4: L("Priority: urgent")
-    default: L("Priority: none")
+    case 1: L("Low")
+    case 2: L("Medium")
+    case 3: L("High")
+    case 4: L("Urgent")
+    default: L("No priority")
     }
 }
 

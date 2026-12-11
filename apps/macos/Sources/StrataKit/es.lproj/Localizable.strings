@@ -95,6 +95,7 @@
 "Dependency resolved" = "Dependencia resuelta";
 "Dependency resolved: %@" = "Dependencia resuelta: %@";
 "Description" = "Descripción";
+"Description changed" = "Descripción cambiada";
 "Details" = "Detalles";
 "Done" = "Hecho";
 "Drag to reorder (⌥⌘↑/↓)" = "Arrastra para reordenar (⌥⌘↑/↓)";
@@ -207,6 +208,7 @@
 "Rename collection" = "Renombrar colección";
 "Rename project" = "Renombrar proyecto";
 "Rename…" = "Renombrar…";
+"Reordered" = "Reordenada";
 "Resolved" = "Resuelta";
 "Restart Strata to change the language?" = "¿Reiniciar Strata para cambiar el idioma?";
 "Restart now" = "Reiniciar ahora";
@@ -243,6 +245,7 @@
 "This color is lighter than usual in this mode; the text adjusts to stay readable." = "Este color es más claro de lo habitual en este modo; el texto se ajusta para seguir legible.";
 "This task is archived" = "Esta tarea está archivada";
 "This week" = "Esta semana";
+"Title: “%@”" = "Título: «%@»";
 "Type a key of 2 to 4 letters" = "Escribe una clave de 2 a 4 letras";
 "Undo" = "Deshacer";
 "Undo %@" = "Deshacer %@";

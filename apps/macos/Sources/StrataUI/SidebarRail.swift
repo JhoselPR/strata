@@ -45,7 +45,8 @@ struct SidebarRail<Page: View>: View {
         .clipped()
         .contentShape(Rectangle())
         // Mouse: drag the content sideways. Clicks never start it (slop), nor vertical drags.
-        .highPriorityGesture(
+        // Simultaneous, not high priority: a high-priority drag keeps the tree's rows from lifting.
+        .simultaneousGesture(
             DragGesture(minimumDistance: SpacePager.mouseSlop)
                 .updating($dragging) { _, state, _ in state = true }
                 .onChanged { value in

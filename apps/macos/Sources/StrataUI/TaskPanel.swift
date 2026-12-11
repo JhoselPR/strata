@@ -415,15 +415,18 @@ struct TaskDetailsContent: View {
         }
         .padding(.vertical, 2)
         .hoverHighlight(cornerRadius: 5)
-        // ⌥⌘↑/↓: the keyboard equivalent of dragging the row.
-        .onKeyPress(phases: [.down, .repeat]) { press in
-            guard !detail.isReadOnly, press.modifiers == [.option, .command] else { return .ignored }
-            let delta = press.key == .upArrow ? -1 : press.key == .downArrow ? 1 : 0
-            guard delta != 0 else { return .ignored }
-            if let target = ChecklistOrder.target(index: index, count: detail.checklist.count, delta: delta) {
-                detail.moveChecklistItem(item.id, to: target)
+        // ⌥⌘↑/↓: the keyboard equivalent of dragging the row. Menu-style shortcuts run before
+        // the text field's editor, which swallows plain key presses.
+        .background {
+            if !detail.isReadOnly, focus.wrappedValue == .checklist(item.id) {
+                Group {
+                    Button("") { moveChecklist(item, index: index, delta: -1) }
+                        .keyboardShortcut(.upArrow, modifiers: [.option, .command])
+                    Button("") { moveChecklist(item, index: index, delta: 1) }
+                        .keyboardShortcut(.downArrow, modifiers: [.option, .command])
+                }
+                .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
             }
-            return .handled
         }
         .dropDestination(for: ChecklistDragItem.self) { items, _ in
             guard let dragged = items.first else { return false }
@@ -440,6 +443,12 @@ struct TaskDetailsContent: View {
                     Button(L("Move down")) { detail.moveChecklistItem(item.id, to: down) }
                 }
             }
+        }
+    }
+
+    private func moveChecklist(_ item: ChecklistItemRecord, index: Int, delta: Int) {
+        if let target = ChecklistOrder.target(index: index, count: detail.checklist.count, delta: delta) {
+            detail.moveChecklistItem(item.id, to: target)
         }
     }
 
@@ -599,7 +608,7 @@ private struct DependencyAdder: View {
         let linked = Set(detail.dependencies.compactMap(\.targetTaskId))
         candidates = ((try? app.store.listTasks(scope: task.scope, everywhere: false, pinnedOnly: false)) ?? [])
             .filter { $0.id != task.id && !$0.archived && !linked.contains($0.id) }
-            .sorted { $0.displayId < $1.displayId }
+            .sorted { DisplayId.precedes($0.displayId, $1.displayId) }
     }
 }
 
