@@ -83,6 +83,11 @@ struct TaskPanelOverlay: View {
         }
         // Fills the card so the panel hugs the trailing edge; empty, it passes clicks through.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        // The title focus is for the first showing of the task a draft became: once the
+        // panel shows anything else (or closes), reopening that task starts in the container.
+        .onChange(of: panel.openTaskId) { _, id in
+            if id != titleFocusFor { titleFocusFor = nil }
+        }
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.isOpen)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.fullScreen)
         // A click that starts and ends outside the side panel closes it (never in full screen).

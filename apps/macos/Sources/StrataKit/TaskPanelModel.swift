@@ -44,12 +44,10 @@ public final class TaskPanelModel {
     }
 
     /// Opens a task; `siblings` is the order ↑/↓ moves through (it should contain the task).
-    /// A draft with a title becomes a task first; a blank one is dropped.
+    /// A draft with a title becomes a task first; a blank one is dropped. If creating it fails,
+    /// the draft stays and nothing else opens.
     public func open(_ taskId: String, siblings: [String]) {
-        if newTask != nil {
-            commitDraft()
-            discardDraft()
-        }
+        guard settleDraft() else { return }
         openCount += 1
         self.siblings = siblings
         show(taskId)
@@ -58,6 +56,8 @@ public final class TaskPanelModel {
     /// Starts a new task in `phaseId`, closing whatever was showing.
     public func openDraft(scope: String?, phaseId: String) {
         close()
+        // A draft whose task couldn't be created is still showing: keep it.
+        guard !isOpen else { return }
         openCount += 1
         newTask = TaskDraft(scope: scope, phaseId: phaseId)
         newTaskTitle = ""
@@ -80,10 +80,10 @@ public final class TaskPanelModel {
         return id
     }
 
-    /// Saves a titled draft and any field being edited, then closes.
+    /// Saves a titled draft and any field being edited, then closes. If the draft's task
+    /// couldn't be created, the draft stays open with its title (the alert says why).
     public func close() {
-        commitDraft()
-        discardDraft()
+        guard settleDraft() else { return }
         commitPending()
         detail?.stop()
         detail = nil
@@ -99,6 +99,16 @@ public final class TaskPanelModel {
 
     public func showNext() { step(1) }
     public func showPrevious() { step(-1) }
+
+    /// Gets the draft out of the way: a titled one becomes its task, a blank one is dropped.
+    /// False when creating the task failed, so the typed title is kept.
+    private func settleDraft() -> Bool {
+        guard newTask != nil else { return true }
+        let blank = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !blank, commitDraft() == nil { return false }
+        discardDraft()
+        return true
+    }
 
     private func discardDraft() {
         newTask = nil

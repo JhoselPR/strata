@@ -266,3 +266,27 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     #expect(panel.commitDraft() != nil)
     #expect(panel.openCount == afterDraft)
 }
+
+@MainActor
+@Test func failed_create_keeps_draft_and_its_title() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let phase = try app.store.phases(scope: nil)[0]
+    let panel = TaskPanelModel(app: app)
+    // An unknown phase makes the write fail.
+    panel.openDraft(scope: nil, phaseId: "no-such-phase")
+    panel.newTaskTitle = "Keep me"
+    panel.close()
+    #expect(panel.newTask == TaskDraft(scope: nil, phaseId: "no-such-phase"))
+    #expect(panel.newTaskTitle == "Keep me")
+    #expect(panel.isOpen)
+    #expect(app.alert != nil)
+    panel.open(tasks[0].id, siblings: tasks.map(\.id))
+    #expect(panel.openTaskId == nil)
+    #expect(panel.newTaskTitle == "Keep me")
+    panel.openDraft(scope: nil, phaseId: phase.id)
+    #expect(panel.newTask?.phaseId == "no-such-phase")
+    #expect(panel.newTaskTitle == "Keep me")
+    #expect(try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false).count == tasks.count)
+}
