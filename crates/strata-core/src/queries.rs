@@ -47,6 +47,15 @@ pub struct CalendarItem {
     pub scope: Scope,
 }
 
+/// Card counters of one task: checklist progress and unresolved dependencies.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaskStats {
+    pub task_id: Id,
+    pub checklist_done: u32,
+    pub checklist_total: u32,
+    pub pending_dependencies: u32,
+}
+
 const DAY: &str = "%Y-%m-%d";
 pub(crate) const ACTIVE_SCOPE: &str =
     "(scope = 'general' OR scope IN (SELECT id FROM projects WHERE archived_at IS NULL))";
@@ -335,5 +344,48 @@ impl Store {
         let mut tasks: Vec<Task> = query_rows(&self.conn, &w.sql(), &w.params())?;
         Order::load(self)?.sort_tasks(&mut tasks);
         Ok(tasks)
+    }
+}
+
+impl Store {
+    /// Card counters for `ids`, in the same order. Two grouped queries, not one per task.
+    /// Pending dependencies follow `count_pending`: a task dependency is pending while its
+    /// target is outside a `done` phase; the others while `resolved_manual = 0`.
+    pub fn task_stats(&self, ids: &[Id]) -> Result<Vec<TaskStats>> {
+        let mut checklist: HashMap<Id, (u32, u32)> = HashMap::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT task_id, COALESCE(SUM(done), 0), COUNT(*) FROM checklist_items GROUP BY task_id",
+        )?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, Id>(0)?, r.get(1)?, r.get(2)?)))? {
+            let (id, done, total) = row?;
+            checklist.insert(id, (done, total));
+        }
+        let mut pending: HashMap<Id, u32> = HashMap::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT d.task_id, COUNT(*) FROM dependencies d
+             LEFT JOIN tasks t ON t.id = d.target_task_id
+             LEFT JOIN phases p ON p.id = t.phase_id
+             WHERE CASE WHEN d.kind = 'task' AND d.target_task_id IS NOT NULL
+                        THEN COALESCE(p.done, 0) = 0
+                        ELSE d.resolved_manual = 0 END
+             GROUP BY d.task_id",
+        )?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, Id>(0)?, r.get(1)?)))? {
+            let (id, n) = row?;
+            pending.insert(id, n);
+        }
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let (checklist_done, checklist_total) =
+                    checklist.get(id).copied().unwrap_or((0, 0));
+                TaskStats {
+                    task_id: *id,
+                    checklist_done,
+                    checklist_total,
+                    pending_dependencies: pending.get(id).copied().unwrap_or(0),
+                }
+            })
+            .collect())
     }
 }

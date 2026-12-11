@@ -574,3 +574,143 @@ fn week_queries_at_the_edges_of_the_calendar_never_panic() {
         assert!(store.list_tasks(&q).is_err());
     }
 }
+
+#[test]
+fn task_stats_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let g = Scope::General;
+    let a = dated(&mut store, g, "A", None, None);
+    let b = dated(&mut store, g, "B", None, None);
+    let empty = dated(&mut store, g, "Empty", None, None);
+    for text in ["x", "y", "z"] {
+        store.add_checklist_item(a, text).unwrap();
+    }
+    let first = store.checklist(a).unwrap()[0].id;
+    store.set_checklist_done(first, true).unwrap();
+    store
+        .add_dependency(a, strata_core::NewDependency::Task { task_id: b })
+        .unwrap();
+    store
+        .add_dependency(
+            a,
+            strata_core::NewDependency::External { text: "ext".into() },
+        )
+        .unwrap();
+    let done = store.phases(g).unwrap().iter().find(|p| p.done).unwrap().id;
+    store
+        .move_task(
+            b,
+            strata_core::MoveTo {
+                phase_id: done,
+                before: None,
+            },
+            false,
+        )
+        .unwrap();
+    let stats = store.task_stats(&[empty, a]).unwrap();
+    assert_eq!(stats.len(), 2);
+    assert_eq!(stats[0].task_id, empty);
+    assert_eq!(
+        (
+            stats[0].checklist_done,
+            stats[0].checklist_total,
+            stats[0].pending_dependencies
+        ),
+        (0, 0, 0)
+    );
+    assert_eq!(stats[1].task_id, a);
+    assert_eq!(
+        (
+            stats[1].checklist_done,
+            stats[1].checklist_total,
+            stats[1].pending_dependencies
+        ),
+        (1, 3, 1)
+    );
+}
+
+#[test]
+fn task_stats_scales() {
+    use std::time::Instant;
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir);
+    let mut ids = Vec::new();
+    {
+        let mut scopes = Vec::new();
+        for i in 0..100 {
+            scopes.push(project(
+                &mut store,
+                &format!(
+                    "P{}{}",
+                    (b'A' + (i / 26) as u8) as char,
+                    (b'A' + (i % 26) as u8) as char
+                ),
+            ));
+        }
+        let mut conn = rusqlite::Connection::open(dir.path().join("strata.db")).unwrap();
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        let tx = conn.transaction().unwrap();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO tasks (id, scope, number, title, phase_id, sort, priority,
+                        label_ids, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, '[]',
+                        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+                )
+                .unwrap();
+            let mut item = tx
+                .prepare(
+                    "INSERT INTO checklist_items (id, task_id, text, done, sort)
+                     VALUES (?1, ?2, 'x', ?3, ?4)",
+                )
+                .unwrap();
+            let mut dep = tx
+                .prepare(
+                    "INSERT INTO dependencies (id, task_id, kind, text, resolved_manual, sort)
+                     VALUES (?1, ?2, 'external', 'e', 0, 0)",
+                )
+                .unwrap();
+            for scope in &scopes {
+                let phases = store.phases(*scope).unwrap();
+                for n in 0..100usize {
+                    let id = Id::new();
+                    stmt.execute(rusqlite::params![
+                        id.to_string(),
+                        scope.to_string(),
+                        n as i64 + 1,
+                        format!("Tarea {n}"),
+                        phases[0].id.to_string(),
+                        n as f64,
+                    ])
+                    .unwrap();
+                    item.execute(rusqlite::params![
+                        Id::new().to_string(),
+                        id.to_string(),
+                        (n % 2) as i64,
+                        0.0
+                    ])
+                    .unwrap();
+                    dep.execute(rusqlite::params![Id::new().to_string(), id.to_string()])
+                        .unwrap();
+                    ids.push(id);
+                }
+            }
+        }
+        tx.commit().unwrap();
+    }
+    assert_eq!(ids.len(), 10_000);
+    let t = Instant::now();
+    let stats = store.task_stats(&ids).unwrap();
+    let took = t.elapsed();
+    assert_eq!(stats.len(), 10_000);
+    assert!(stats
+        .iter()
+        .all(|s| s.checklist_total == 1 && s.pending_dependencies == 1));
+    assert!(
+        took < std::time::Duration::from_secs(1),
+        "task_stats {took:?}"
+    );
+}
