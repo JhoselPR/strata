@@ -43,6 +43,11 @@ extension ThemeBackground {
         return Legibility.resolve(colors.isEmpty ? [.field(hue: 232, vividness: 0.55)] : colors,
                                   intensity: Double(theme.intensity), dark: dark)
     }
+
+    /// The mode text takes to read on the theme drawn in `dark` or light (spec §5.10).
+    static func textScheme(_ theme: ThemeRecord, dark: Bool) -> ColorScheme {
+        rendered(theme, dark: dark).darkText ? .light : .dark
+    }
 }
 
 /// Fill of the work card: nothing, a colour, or an image under a material veil.

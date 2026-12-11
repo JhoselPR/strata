@@ -57,7 +57,7 @@ struct MainWindow: View {
                     .transition(.opacity)
                     // The open task slides over the right of the card (or fills it in full screen).
                     .overlay {
-                        TaskPanelOverlay(panel: panel, app: model)
+                        TaskPanelOverlay(panel: panel, app: model, theme: theme.draft, dark: scheme == .dark)
                     }
                 }
                 .animation(Motion.spaceSwitch, value: spaces.current)

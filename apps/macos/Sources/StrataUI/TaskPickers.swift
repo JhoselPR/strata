@@ -40,7 +40,7 @@ struct PropertyRow<Control: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(verbatim: title).font(.callout).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+            Text(verbatim: title).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
             control
             Spacer(minLength: 0)
         }
@@ -53,7 +53,6 @@ private struct PillLabel<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         HStack(spacing: 4) { content }
-            .font(.callout)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .hoverHighlight(cornerRadius: 6)

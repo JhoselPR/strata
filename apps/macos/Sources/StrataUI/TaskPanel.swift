@@ -37,6 +37,9 @@ enum PanelFocus: Hashable {
 struct TaskPanelOverlay: View {
     let panel: TaskPanelModel
     let app: AppModel
+    /// The active theme and the window's mode: the panel sits on the same backdrop as the window edge.
+    let theme: ThemeRecord
+    let dark: Bool
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var panelFrame: CGRect = .zero
     @State private var monitor = OutsideClickMonitor()
@@ -49,13 +52,16 @@ struct TaskPanelOverlay: View {
                 if panel.fullScreen {
                     TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(nsColor: .windowBackgroundColor))
+                        .environment(\.colorScheme, textScheme)
+                        .background(backdrop)
                         .transition(.opacity)
                 } else {
                     TaskPanelView(panel: panel, detail: detail, app: app, fullScreen: false)
                         .frame(width: Self.width)
                         .frame(maxHeight: .infinity)
-                        .background(Color(nsColor: .windowBackgroundColor))
+                        .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                        .environment(\.colorScheme, textScheme)
+                        .background(backdrop)
                         .shadow(color: .black.opacity(0.25), radius: 14, x: -2, y: 0)
                         .background(GeometryReader { proxy in
                             Color.clear.onAppear { panelFrame = proxy.frame(in: .global) }
@@ -79,6 +85,16 @@ struct TaskPanelOverlay: View {
         }
         .onDisappear { monitor.stop() }
     }
+
+    /// The window edge's backdrop, drawn in the window's mode (the card may have switched its own).
+    private var backdrop: some View {
+        ThemeBackground(theme: theme)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .clipped()
+    }
+
+    /// The mode the panel's text takes so it reads on that backdrop, as the sidebar does.
+    private var textScheme: ColorScheme { ThemeBackground.textScheme(theme, dark: dark) }
 }
 
 /// Closes the side panel on a click outside it. The event is always passed on, so the click
@@ -147,22 +163,22 @@ struct TaskPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             Group {
                 if fullScreen {
-                    HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
                         ScrollView {
                             TaskDetailsContent(detail: detail, app: app, focus: $focus)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
                                 .padding(24)
                         }
-                        Divider()
-                        TaskHistoryList(detail: detail).frame(width: 300)
+                        TaskHistoryList(detail: detail, insets: EdgeInsets(top: 24, leading: 0, bottom: 24, trailing: 24))
+                            .frame(width: 320)
                     }
                 } else if tab == .details {
                     ScrollView {
-                        TaskDetailsContent(detail: detail, app: app, focus: $focus).padding(16)
+                        TaskDetailsContent(detail: detail, app: app, focus: $focus)
+                            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
                     }
                 } else {
                     TaskHistoryList(detail: detail)
@@ -267,9 +283,29 @@ struct TaskPanelView: View {
     }
 }
 
+/// One block of the panel: a rounded card with a translucent fill over the panel's backdrop.
+struct PanelCard<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// The grey heading at the top of a card.
+private struct CardHeading: View {
+    let text: String
+    var body: some View {
+        Text(verbatim: text).font(.callout).foregroundStyle(.secondary)
+    }
+}
+
 // MARK: - Details
 
-/// Title, properties, description, checklist and dependencies. Text goes through
+/// Identifier, title and pin, then the property, description, checklist and dependency cards. Text goes through
 /// `detail.draft`; it is saved on leaving the field and after a short pause while typing.
 struct TaskDetailsContent: View {
     let detail: TaskDetailModel
@@ -284,9 +320,9 @@ struct TaskDetailsContent: View {
     private static let pause: Duration = .milliseconds(600)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             if detail.isReadOnly { archivedBanner }
-            titleField
+            titleHeader.padding(.horizontal, 4).padding(.bottom, 6)
             properties
             descriptionField
             checklistSection
@@ -354,81 +390,100 @@ struct TaskDetailsContent: View {
     // MARK: Sections
 
     private var archivedBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(L("This task is archived"), systemImage: "archivebox").font(.callout)
-            HStack {
-                Button(L("Restore")) { detail.restore() }
-                Button(L("Delete permanently"), role: .destructive) { confirmDelete = true }
+        PanelCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(L("This task is archived"), systemImage: "archivebox")
+                HStack {
+                    Button(L("Restore")) { detail.restore() }
+                    Button(L("Delete permanently"), role: .destructive) { confirmDelete = true }
+                }
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    private var titleField: some View {
-        TextField(L("Task title"), text: binding(.title), axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(.title3.weight(.semibold))
-            .lineLimit(1...4)
-            .focused(focus, equals: .title)
-            .onSubmit { focus.wrappedValue = .container }
-            .disabled(detail.isReadOnly)
+    /// The identifier, then the title with the pin switch beside its first line.
+    private var titleHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: detail.task?.displayId ?? "")
+                .font(.callout.monospaced()).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                TextField(L("Task title"), text: binding(.title), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(1...6)
+                    .focused(focus, equals: .title)
+                    .onSubmit { focus.wrappedValue = .container }
+                    .disabled(detail.isReadOnly)
+                Toggle(L("Pinned"), isOn: Binding(get: { detail.task?.pinned ?? false }, set: { detail.setPinned($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .disabled(detail.isReadOnly)
+            }
+        }
     }
 
-    @ViewBuilder private var properties: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PropertyRow(title: L("Phase")) { PhaseMenu(detail: detail) }
-            PropertyRow(title: L("Priority")) { PriorityMenu(detail: detail) }
-            PropertyRow(title: L("Labels")) { LabelsPicker(detail: detail) }
-            PropertyRow(title: L("Assignee")) { AssigneePicker(detail: detail) }
-            PropertyRow(title: L("Start")) {
-                DateField(value: detail.task?.startDate) { detail.setStart($0) }
-            }
-            PropertyRow(title: L("Due")) {
-                DateField(value: detail.task?.dueDate) { detail.setDue($0) }
-            }
-            PropertyRow(title: L("Pinned")) {
-                Toggle("", isOn: Binding(get: { detail.task?.pinned ?? false }, set: { detail.setPinned($0) }))
-                    .labelsHidden()
-                    .accessibilityLabel(L("Pinned"))
+    private var properties: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 0) {
+                PropertyRow(title: L("Phase")) { PhaseMenu(detail: detail) }
+                PropertyRow(title: L("Priority")) { PriorityMenu(detail: detail) }
+                PropertyRow(title: L("Labels")) { LabelsPicker(detail: detail) }
+                PropertyRow(title: L("Assignee")) { AssigneePicker(detail: detail) }
+                PropertyRow(title: L("Start")) {
+                    DateField(value: detail.task?.startDate) { detail.setStart($0) }
+                }
+                PropertyRow(title: L("Due")) {
+                    DateField(value: detail.task?.dueDate) { detail.setDue($0) }
+                }
             }
         }
         .disabled(detail.isReadOnly)
     }
 
     private var descriptionField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L("Description")).font(.callout).foregroundStyle(.secondary)
-            TextEditor(text: binding(.description))
-                .font(.body)
-                .scrollContentBackground(.hidden)
-                .focused(focus, equals: .description)
-                .frame(minHeight: 110)
-                .padding(6)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .disabled(detail.isReadOnly)
+        PanelCard {
+            VStack(alignment: .leading, spacing: 6) {
+                CardHeading(text: L("Description"))
+                TextEditor(text: binding(.description))
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .focused(focus, equals: .description)
+                    .frame(minHeight: 90)
+                    .disabled(detail.isReadOnly)
+            }
         }
     }
 
+    /// "Checklist · 1/3" once it has items.
+    private var checklistHeading: String {
+        let items = detail.checklist
+        guard !items.isEmpty else { return L("Checklist") }
+        return L("Checklist") + " · \(items.filter(\.done).count)/\(items.count)"
+    }
+
     private var checklistSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L("Checklist")).font(.callout).foregroundStyle(.secondary)
-            ForEach(Array(detail.checklist.enumerated()), id: \.element.id) { index, item in
-                checklistRow(item, index: index)
-            }
-            if !detail.isReadOnly {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 20)
-                    TextField(L("Add item"), text: $newItem)
-                        .textFieldStyle(.plain)
-                        .focused(focus, equals: .newChecklistItem)
-                        .onSubmit {
-                            detail.addChecklistItem(newItem)
-                            newItem = ""
-                        }
+        PanelCard {
+            VStack(alignment: .leading, spacing: 4) {
+                CardHeading(text: checklistHeading)
+                ForEach(Array(detail.checklist.enumerated()), id: \.element.id) { index, item in
+                    checklistRow(item, index: index)
                 }
-                .padding(.vertical, 2)
+                if !detail.isReadOnly {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 20)
+                        TextField(L("Add item"), text: $newItem)
+                            .textFieldStyle(.plain)
+                            .focused(focus, equals: .newChecklistItem)
+                            .onSubmit {
+                                detail.addChecklistItem(newItem)
+                                newItem = ""
+                            }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
     }
@@ -506,22 +561,24 @@ struct TaskDetailsContent: View {
     }
 
     private var dependenciesSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(L("Dependencies")).font(.callout).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if !detail.isReadOnly {
-                    Button { addingDependency = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.plain)
-                        .help(L("Add dependency"))
-                        .accessibilityLabel(L("Add dependency"))
-                        .popover(isPresented: $addingDependency, arrowEdge: .bottom) {
-                            DependencyAdder(app: app, detail: detail) { addingDependency = false }
-                        }
+        PanelCard {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    CardHeading(text: L("Dependencies"))
+                    Spacer(minLength: 0)
+                    if !detail.isReadOnly {
+                        Button { addingDependency = true } label: { Image(systemName: "plus") }
+                            .buttonStyle(.plain)
+                            .help(L("Add dependency"))
+                            .accessibilityLabel(L("Add dependency"))
+                            .popover(isPresented: $addingDependency, arrowEdge: .bottom) {
+                                DependencyAdder(app: app, detail: detail) { addingDependency = false }
+                            }
+                    }
                 }
-            }
-            ForEach(detail.dependencies, id: \.id) { dependency in
-                dependencyRow(dependency)
+                ForEach(detail.dependencies, id: \.id) { dependency in
+                    dependencyRow(dependency)
+                }
             }
         }
     }
@@ -669,33 +726,36 @@ private struct DependencyAdder: View {
 
 struct TaskHistoryList: View {
     let detail: TaskDetailModel
+    /// Room around the card: the side panel's by default.
+    var insets = EdgeInsets(top: 4, leading: 14, bottom: 14, trailing: 14)
 
     var body: some View {
-        if detail.history.isEmpty {
-            Text(L("No history yet")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    // The core already returns it newest first.
-                    ForEach(detail.history) { line in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: line.text).font(.callout)
-                            HStack(spacing: 6) {
-                                Text(verbatim: line.date.formatted(
-                                    Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLanguage.locale)))
-                                Text(line.byAgent ? L("Agent") : L("App"))
-                                    .padding(.horizontal, 5)
-                                    .background(
-                                        (line.byAgent ? Color.purple : Color.secondary).opacity(0.18), in: Capsule())
+        ScrollView {
+            PanelCard {
+                if detail.history.isEmpty {
+                    Text(L("No history yet")).foregroundStyle(.secondary)
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        // The core already returns it newest first.
+                        ForEach(detail.history) { line in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: line.text)
+                                HStack(spacing: 6) {
+                                    Text(verbatim: line.date.formatted(
+                                        Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLanguage.locale)))
+                                    Text(line.byAgent ? L("Agent") : L("App"))
+                                        .padding(.horizontal, 5)
+                                        .background(
+                                            (line.byAgent ? Color.purple : Color.secondary).opacity(0.18), in: Capsule())
+                                }
+                                .font(.caption).foregroundStyle(.secondary)
                             }
-                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(insets)
         }
     }
 }
