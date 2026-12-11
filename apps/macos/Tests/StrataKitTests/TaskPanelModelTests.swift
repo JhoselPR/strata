@@ -134,3 +134,18 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     #expect(try app.store.task(id: ids[0]).title == "Nuevo")
     #expect(panel.openCount == 2)
 }
+
+@Test func outside_click_closes_only_when_clean() {
+    let panel = CGRect(x: 100, y: 0, width: 200, height: 400)
+    func close(down: CGPoint = CGPoint(x: 10, y: 10), up: CGPoint = CGPoint(x: 12, y: 10),
+               before: Int = 1, now: Int = 1, blocked: Bool = false) -> Bool {
+        OutsideClick.shouldClose(down: down, up: up, panel: panel,
+                                 openCountAtDown: before, openCountNow: now, blocked: blocked)
+    }
+    #expect(close())
+    #expect(!close(down: CGPoint(x: 150, y: 10)))
+    #expect(!close(up: CGPoint(x: 150, y: 10)))
+    #expect(!close(up: CGPoint(x: 40, y: 10)))   // a drag
+    #expect(!close(now: 2))                       // a card opened
+    #expect(!close(blocked: true))                // popover open / not key
+}

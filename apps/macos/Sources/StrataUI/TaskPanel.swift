@@ -87,7 +87,8 @@ struct TaskPanelOverlay: View {
 private final class OutsideClickMonitor {
     private var token: Any?
     private var downPoint: CGPoint?
-    private var downOutside = false
+    private var downOpenCount = 0
+    private var downBlocked = false
 
     func start(panel: TaskPanelModel, frame: @escaping () -> CGRect) {
         guard token == nil else { return }
@@ -112,15 +113,19 @@ private final class OutsideClickMonitor {
         switch event.type {
         case .leftMouseDown:
             downPoint = p
-            downOutside = !frame.contains(p)
+            downOpenCount = panel.openCount
+            // A popover is a child window; the click that dismisses it must not close the panel.
+            downBlocked = !(window.childWindows ?? []).isEmpty || !window.isKeyWindow
         case .leftMouseUp:
             guard let start = downPoint else { return }
             downPoint = nil
-            guard downOutside, !frame.contains(p), hypot(p.x - start.x, p.y - start.y) < 4 else { return }
-            let opens = panel.openCount
+            let before = downOpenCount
+            let blocked = downBlocked
             // A click on a card opens it during this event; only if nothing opened do we close.
             DispatchQueue.main.async {
-                if panel.openCount == opens, !panel.fullScreen { panel.close() }
+                if !panel.fullScreen, OutsideClick.shouldClose(
+                    down: start, up: p, panel: frame, openCountAtDown: before,
+                    openCountNow: panel.openCount, blocked: blocked) { panel.close() }
             }
         default: break
         }
