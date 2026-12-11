@@ -260,28 +260,51 @@ struct PersonBadge: View {
     }
 }
 
-/// A date that can be empty: "Add date" until one is picked, then a picker and a clear button.
-struct OptionalDateRow: View {
+/// A date that can be empty: "Add date" until one is picked, then the date and a clear button.
+/// Either pill opens a calendar; only picking a day writes (browsing months does not).
+struct DateField: View {
     let value: String?
     let onChange: (String?) -> Void
+    @State private var open = false
+    @State private var selection = Date()
+
+    private static var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.firstWeekday = 2
+        c.locale = AppLanguage.locale
+        return c
+    }
 
     var body: some View {
-        if let value, let date = TaskDates.date(value) {
-            HStack(spacing: 4) {
-                DatePicker("", selection: Binding(get: { date }, set: { onChange(TaskDates.string($0)) }),
-                           displayedComponents: .date)
+        HStack(spacing: 4) {
+            Button { selection = value.flatMap(TaskDates.date) ?? Date(); open = true } label: {
+                PillLabel {
+                    if let value, let date = TaskDates.date(value) {
+                        Text(verbatim: "📅 " + date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.locale)))
+                    } else {
+                        Text(L("Add date")).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                DatePicker("", selection: $selection, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
                     .labelsHidden()
                     .environment(\.locale, AppLanguage.locale)
+                    .environment(\.calendar, Self.calendar)
+                    .padding(12)
+                    .onChange(of: selection) { _, new in
+                        onChange(TaskDates.string(new))
+                        open = false
+                    }
+            }
+            if value != nil {
                 Button { onChange(nil) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
                     .help(L("Remove date"))
                     .accessibilityLabel(L("Remove date"))
             }
-        } else {
-            Button { onChange(TaskDates.string(Date())) } label: {
-                PillLabel { Text(L("Add date")).foregroundStyle(.secondary) }
-            }
-            .buttonStyle(.plain)
         }
     }
 }

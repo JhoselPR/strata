@@ -235,6 +235,18 @@ public final class TaskDetailModel {
         write { _ = try $0.setTaskDates(id: taskId, start: start, due: due) }
     }
 
+    /// Sets the start; a due date before it moves up to it. One undo step.
+    public func setStart(_ date: String?) {
+        let r = DateOrder.withStart(date, due: task?.dueDate)
+        setDates(start: r.start, due: r.due)
+    }
+
+    /// Sets the due date; a start after it moves back to it. One undo step.
+    public func setDue(_ date: String?) {
+        let r = DateOrder.withDue(date, start: task?.startDate)
+        setDates(start: r.start, due: r.due)
+    }
+
     public func setPinned(_ pinned: Bool) {
         guard let task, !isReadOnly, task.pinned != pinned else { return }
         write { _ = try $0.setTaskPinned(id: taskId, pinned: pinned) }

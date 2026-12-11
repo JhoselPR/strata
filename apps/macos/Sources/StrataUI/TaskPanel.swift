@@ -326,14 +326,10 @@ struct TaskDetailsContent: View {
             PropertyRow(title: L("Labels")) { LabelsPicker(detail: detail) }
             PropertyRow(title: L("Assignee")) { AssigneePicker(detail: detail) }
             PropertyRow(title: L("Start")) {
-                OptionalDateRow(value: detail.task?.startDate) {
-                    detail.setDates(start: $0, due: detail.task?.dueDate)
-                }
+                DateField(value: detail.task?.startDate) { detail.setStart($0) }
             }
             PropertyRow(title: L("Due")) {
-                OptionalDateRow(value: detail.task?.dueDate) {
-                    detail.setDates(start: detail.task?.startDate, due: $0)
-                }
+                DateField(value: detail.task?.dueDate) { detail.setDue($0) }
             }
             PropertyRow(title: L("Pinned")) {
                 Toggle("", isOn: Binding(get: { detail.task?.pinned ?? false }, set: { detail.setPinned($0) }))

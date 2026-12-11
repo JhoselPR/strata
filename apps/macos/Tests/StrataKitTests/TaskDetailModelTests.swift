@@ -304,3 +304,19 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
     let ids = ["AA-10", "AA-2", "BB-1", "AA-1", "AA-11"]
     #expect(ids.sorted(by: DisplayId.precedes) == ["AA-1", "AA-2", "AA-10", "AA-11", "BB-1"])
 }
+
+@MainActor
+@Test func setting_start_after_due_moves_due() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, _, task) = try setup(dir)
+    _ = try app.store.setTaskDates(id: task.id, start: nil, due: "2026-12-10")
+    app.reload()
+    let model = TaskDetailModel(app: app, taskId: task.id)
+    model.setStart("2026-12-15")
+    #expect(model.task?.startDate == "2026-12-15")
+    #expect(model.task?.dueDate == "2026-12-15")
+    app.undo()
+    #expect(model.task?.startDate == nil)
+    #expect(model.task?.dueDate == "2026-12-10")
+}
