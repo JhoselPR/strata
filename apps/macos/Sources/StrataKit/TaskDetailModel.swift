@@ -158,6 +158,9 @@ public final class TaskDetailModel {
 
     public func beginEditing(_ field: TaskTextField) {
         guard !isReadOnly, let task else { return }
+        // Never drop what was typed in another field.
+        if let current = editingField, current != field { commit(current, text: draft) }
+        guard let task = self.task else { return }
         editingField = field
         switch field {
         case .title: draft = task.title
@@ -349,5 +352,13 @@ public final class TaskDetailModel {
 
     private func showFailure(_ error: Error) {
         app.alert = AppAlert(title: L("Couldn't complete that"), message: ErrorText.message(error))
+    }
+}
+
+/// Where a checklist item lands when moved one place up (-1) or down (+1).
+public enum ChecklistOrder {
+    public static func target(index: Int, count: Int, delta: Int) -> Int? {
+        let t = index + delta
+        return (0..<count).contains(t) && t != index ? t : nil
     }
 }

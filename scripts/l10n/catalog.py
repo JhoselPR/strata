@@ -61,7 +61,7 @@ ES.update({
 "Agent":"Agente","App":"App","Assignee":"Responsable","Back to panel":"Volver al panel","Back to panel (⌘↩)":"Volver al panel (⌘↩)",
 "Checklist":"Checklist","Choose…":"Elegir…","Close":"Cerrar","Close (Esc)":"Cerrar (Esc)","Delete item":"Eliminar elemento",
 "Delete permanently":"Eliminar definitivamente","Delete this task permanently?":"¿Eliminar esta tarea definitivamente?",
-"Dependencies":"Dependencias","Description":"Descripción","Details":"Detalles","Done":"Hecho","Drag to reorder":"Arrastra para reordenar",
+"Dependencies":"Dependencias","Description":"Descripción","Details":"Detalles","Done":"Hecho","Drag to reorder (⌥⌘↑/↓)":"Arrastra para reordenar (⌥⌘↑/↓)",
 "Due":"Fin","External":"Externa","Full screen":"Pantalla completa","Full screen (⌘↩)":"Pantalla completa (⌘↩)","History":"Historial",
 "Labels":"Etiquetas","More actions":"Más acciones","Move":"Mover","Move down":"Bajar","Move to another project":"Mover a otro proyecto",
 "Move to another project…":"Mover a otro proyecto…","Move up":"Subir","New label":"Nueva etiqueta","New person":"Nueva persona",

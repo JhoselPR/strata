@@ -92,7 +92,7 @@
 "Description" = "Descripción";
 "Details" = "Detalles";
 "Done" = "Hecho";
-"Drag to reorder" = "Arrastra para reordenar";
+"Drag to reorder (⌥⌘↑/↓)" = "Arrastra para reordenar (⌥⌘↑/↓)";
 "Due" = "Fin";
 "Due date removed" = "Fecha de fin quitada";
 "Due date: %@" = "Fecha de fin: %@";

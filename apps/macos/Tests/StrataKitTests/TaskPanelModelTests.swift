@@ -85,3 +85,24 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     panel.close()
     #expect(!panel.fullScreen)
 }
+
+@MainActor
+@Test func beginning_another_field_commits_the_one_being_edited() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let detail = TaskDetailModel(app: app, taskId: tasks[0].id)
+    detail.beginEditing(.title)
+    detail.draft = "Renamed"
+    detail.beginEditing(.description)
+    #expect(detail.editingField == .description)
+    #expect(try app.store.task(id: tasks[0].id).title == "Renamed")
+    #expect(detail.draft == "")
+}
+
+@Test func checklist_target_stays_inside_the_list() {
+    #expect(ChecklistOrder.target(index: 0, count: 3, delta: -1) == nil)
+    #expect(ChecklistOrder.target(index: 2, count: 3, delta: 1) == nil)
+    #expect(ChecklistOrder.target(index: 1, count: 3, delta: -1) == 0)
+    #expect(ChecklistOrder.target(index: 1, count: 3, delta: 1) == 2)
+}

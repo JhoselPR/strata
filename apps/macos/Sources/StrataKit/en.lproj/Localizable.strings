@@ -92,7 +92,7 @@
 "Description" = "Description";
 "Details" = "Details";
 "Done" = "Done";
-"Drag to reorder" = "Drag to reorder";
+"Drag to reorder (⌥⌘↑/↓)" = "Drag to reorder (⌥⌘↑/↓)";
 "Due" = "Due";
 "Due date removed" = "Due date removed";
 "Due date: %@" = "Due date: %@";

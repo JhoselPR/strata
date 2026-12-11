@@ -59,6 +59,8 @@ struct TaskPanelOverlay: View {
                 }
             }
         }
+        // Fills the card so the panel hugs the trailing edge; empty, it passes clicks through.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.openTaskId == nil)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.fullScreen)
     }
@@ -287,10 +289,8 @@ struct TaskDetailsContent: View {
     private func binding(_ field: TaskTextField) -> Binding<String> {
         Binding(
             get: { detail.editingField == field ? detail.draft : (stored(field) ?? "") },
-            set: {
-                if detail.editingField != field { detail.beginEditing(field) }
-                detail.draft = $0
-            })
+            // Only the field being edited writes the draft; editing begins from the focus change.
+            set: { if detail.editingField == field { detail.draft = $0 } })
     }
 
     // MARK: Sections
@@ -407,12 +407,22 @@ struct TaskDetailsContent: View {
                 Image(systemName: "line.3.horizontal")
                     .foregroundStyle(.tertiary)
                     .draggable(ChecklistDragItem(itemId: item.id))
-                    .help(L("Drag to reorder"))
+                    .help(L("Drag to reorder (⌥⌘↑/↓)"))
                     .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 2)
         .hoverHighlight(cornerRadius: 5)
+        // ⌥⌘↑/↓: the keyboard equivalent of dragging the row.
+        .onKeyPress(phases: [.down, .repeat]) { press in
+            guard !detail.isReadOnly, press.modifiers == [.option, .command] else { return .ignored }
+            let delta = press.key == .upArrow ? -1 : press.key == .downArrow ? 1 : 0
+            guard delta != 0 else { return .ignored }
+            if let target = ChecklistOrder.target(index: index, count: detail.checklist.count, delta: delta) {
+                detail.moveChecklistItem(item.id, to: target)
+            }
+            return .handled
+        }
         .dropDestination(for: ChecklistDragItem.self) { items, _ in
             guard let dragged = items.first else { return false }
             detail.moveChecklistItem(dragged.itemId, to: index)
@@ -421,9 +431,11 @@ struct TaskDetailsContent: View {
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             if !detail.isReadOnly {
-                if index > 0 { Button(L("Move up")) { detail.moveChecklistItem(item.id, to: index - 1) } }
-                if index < detail.checklist.count - 1 {
-                    Button(L("Move down")) { detail.moveChecklistItem(item.id, to: index + 1) }
+                if let up = ChecklistOrder.target(index: index, count: detail.checklist.count, delta: -1) {
+                    Button(L("Move up")) { detail.moveChecklistItem(item.id, to: up) }
+                }
+                if let down = ChecklistOrder.target(index: index, count: detail.checklist.count, delta: 1) {
+                    Button(L("Move down")) { detail.moveChecklistItem(item.id, to: down) }
                 }
             }
         }
