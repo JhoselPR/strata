@@ -21,6 +21,7 @@ ERR_ES = {
 "date.invalid":"Fecha no válida: {0}",
 "id.invalid":"Identificador no válido: {0}",
 "locale.invalid":"Idioma desconocido: {0}",
+"priority.invalid":"Prioridad no válida: {0}",
 "week.out_of_range":"No hay una semana completa alrededor de {0}",
 "dependency.self":"Una tarea no puede depender de sí misma",
 "dependency.cross_scope":"Una tarea solo puede depender de tareas de su mismo espacio",

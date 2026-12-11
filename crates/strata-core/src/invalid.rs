@@ -26,6 +26,7 @@ const TABLE: &[(&str, &str)] = &[
     ("task.phase_scope", "phase {0} belongs to another scope"),
     ("task.numbers_exhausted", "no task numbers left in this scope"),
     ("task.not_in_phase", "task {0} is not in the target phase"),
+    ("priority.invalid", "invalid priority: {0}"),
     ("task.same_scope", "task is already in that scope"),
     ("task.before_itself", "a task cannot go before itself"),
     ("scope.no_phases", "scope has no phases"),

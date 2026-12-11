@@ -46,7 +46,7 @@ fn rule_violation_then_force() {
         core.set_phase_rules(first, rules).unwrap();
     }
     let s = StrataStore::open(path, None).unwrap();
-    // Moving from the second phase into the first is not allowed; first go to the second.
+    // The first phase accepts tasks only from the second; move out to the third, then back.
     s.move_task(t.id.clone(), phases[2].id.clone(), None, false).unwrap();
     let err = s.move_task(t.id.clone(), phases[0].id.clone(), None, false).unwrap_err();
     assert!(matches!(err, StrataError::RuleViolation { .. }), "{err:?}");
@@ -97,7 +97,8 @@ fn setters_are_one_step_each() {
     assert_eq!(s.task(id.clone()).unwrap().priority, 0);
     assert!(matches!(
         s.set_task_priority(id.clone(), 9),
-        Err(StrataError::Validation { .. })
+        Err(StrataError::Validation { ref code, .. }) if code == "priority.invalid"
+            && invalid_codes().contains(code)
     ));
 
     assert_eq!(

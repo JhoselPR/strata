@@ -27,6 +27,22 @@ pub enum Priority {
     Urgent = 4,
 }
 
+impl TryFrom<u8> for Priority {
+    type Error = Error;
+
+    /// `Validation` (`priority.invalid`) for numbers above 4.
+    fn try_from(n: u8) -> Result<Self> {
+        Ok(match n {
+            0 => Priority::None,
+            1 => Priority::Low,
+            2 => Priority::Medium,
+            3 => Priority::High,
+            4 => Priority::Urgent,
+            n => return Err(crate::invalid::invalid("priority.invalid", [n])),
+        })
+    }
+}
+
 impl Serialize for Priority {
     fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_u8(*self as u8)

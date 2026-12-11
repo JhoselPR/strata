@@ -158,6 +158,7 @@
 "error.phase.only_from_self" = "«Solo desde» no puede incluir la propia fase";
 "error.phase.target_scope" = "La fase de destino es de otro espacio";
 "error.phase.wip_min" = "El límite debe ser al menos 1 (o ninguno)";
+"error.priority.invalid" = "Prioridad no válida: %1$@";
 "error.reminder.default_not_default" = "El recordatorio por defecto no puede ser «Por defecto»";
 "error.reminder.hour_range" = "Hora fuera de rango: %1$@";
 "error.scope.invalid" = "Espacio no válido: %1$@";

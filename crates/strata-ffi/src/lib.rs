@@ -505,17 +505,6 @@ impl From<Event> for HistoryEventRecord {
     }
 }
 
-fn priority(n: u8) -> Res<Priority> {
-    Ok(match n {
-        0 => Priority::None,
-        1 => Priority::Low,
-        2 => Priority::Medium,
-        3 => Priority::High,
-        4 => Priority::Urgent,
-        n => return Err(validation("priority.invalid", &n.to_string())),
-    })
-}
-
 fn opt_date(s: Option<String>) -> Res<Option<NaiveDate>> {
     s.as_deref().map(date).transpose()
 }
@@ -910,7 +899,7 @@ impl StrataStore {
     }
 
     pub fn set_task_priority(&self, id_: String, priority_: u8) -> Res<TaskRecord> {
-        let p = priority(priority_)?;
+        let p = Priority::try_from(priority_)?;
         self.patch_task(id_, TaskPatch { priority: Some(p), ..Default::default() })
     }
 

@@ -42,3 +42,19 @@ fn display_keeps_english_message() {
     let err = s.set_theme(Scope::General, no_colors()).unwrap_err();
     assert_eq!(err.to_string(), "validation error: theme needs 1 to 3 colors");
 }
+
+#[test]
+fn priority_from_number() {
+    use strata_core::Priority;
+    for (n, p) in [(0u8, Priority::None), (2, Priority::Medium), (4, Priority::Urgent)] {
+        assert_eq!(Priority::try_from(n).unwrap(), p);
+    }
+    match Priority::try_from(9u8) {
+        Err(Error::Validation(i)) => {
+            assert_eq!(i.code, "priority.invalid");
+            assert_eq!(i.args, vec!["9".to_string()]);
+            assert_eq!(i.english(), "invalid priority: 9");
+        }
+        other => panic!("{other:?}"),
+    }
+}

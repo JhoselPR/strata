@@ -158,6 +158,7 @@
 "error.phase.only_from_self" = "only_from cannot include the phase itself";
 "error.phase.target_scope" = "target phase belongs to another scope";
 "error.phase.wip_min" = "wip_limit must be at least 1 (use None for no limit)";
+"error.priority.invalid" = "invalid priority: %1$@";
 "error.reminder.default_not_default" = "the default reminder cannot be Default";
 "error.reminder.hour_range" = "hour out of range: %1$@";
 "error.scope.invalid" = "invalid scope: %1$@";
