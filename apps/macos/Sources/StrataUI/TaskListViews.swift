@@ -78,16 +78,7 @@ struct TaskListView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .alert(
-            L("Move blocked"),
-            isPresented: Binding(get: { model.pendingMove != nil }, set: { if !$0 { model.cancelMove() } }),
-            presenting: model.pendingMove
-        ) { _ in
-            Button(L("Cancel"), role: .cancel) { model.cancelMove() }
-            Button(L("Move anyway")) { model.confirmMove() }
-        } message: { move in
-            Text(verbatim: move.message)
-        }
+        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove() }, confirm: { model.confirmMove() })
     }
 }
 

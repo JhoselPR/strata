@@ -129,6 +129,17 @@ public final class BacklogModel {
     /// Moves a task to the end of a phase; a refused rule waits in `pendingMove` for a confirmation.
     public func setPhase(_ taskId: String, phaseId: String) {
         guard let task = tasks.first(where: { $0.id == taskId }), task.phaseId != phaseId else { return }
+        if let target = phasesById[phaseId],
+           let blockers = try? DoneGuard.blockers(
+               store: app.store, taskId: taskId, from: phasesById[task.phaseId], to: target),
+           !blockers.isEmpty {
+            pendingMove = PendingMove(taskId: taskId, phaseId: phaseId, before: nil, message: "", kind: .dependencies(blockers))
+            return
+        }
+        attemptMove(taskId, phaseId: phaseId)
+    }
+
+    private func attemptMove(_ taskId: String, phaseId: String) {
         if let error = app.attempt({ _ = try $0.moveTask(id: taskId, phaseId: phaseId, before: nil, force: false) }) {
             if case StrataError.RuleViolation = error {
                 pendingMove = PendingMove(taskId: taskId, phaseId: phaseId, before: nil, message: ErrorText.message(error))
@@ -141,6 +152,10 @@ public final class BacklogModel {
     public func confirmMove() {
         guard let move = pendingMove else { return }
         pendingMove = nil
+        if case .dependencies = move.kind {
+            attemptMove(move.taskId, phaseId: move.phaseId)
+            return
+        }
         app.perform { _ = try $0.moveTask(id: move.taskId, phaseId: move.phaseId, before: move.before, force: true) }
     }
 

@@ -215,3 +215,18 @@ fn dependency_cycle_is_its_own_error() {
         .unwrap_err();
     assert!(matches!(error_from_core(&core, err), StrataError::DependencyCycle));
 }
+
+#[test]
+fn phase_record_exposes_block_pending_deps() {
+    let (_d, s) = store();
+    let mut core = core_store(&s);
+    let phases = s.phases(None).unwrap();
+    assert!(phases.iter().all(|p| !p.block_pending_deps));
+    let id = phases.iter().find(|p| p.done).unwrap().id.parse().unwrap();
+    let rules = strata_core::PhaseRules { block_pending_deps: true, ..Default::default() };
+    core.set_phase_rules(id, rules).unwrap();
+    let after = s.phases(None).unwrap();
+    let done = after.iter().find(|p| p.done).unwrap();
+    assert!(done.block_pending_deps);
+    assert_eq!(after.iter().filter(|p| p.block_pending_deps).count(), 1);
+}

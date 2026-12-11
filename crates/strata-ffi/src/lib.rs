@@ -366,6 +366,7 @@ pub struct PhaseRecord {
     pub done: bool,
     pub hidden: bool,
     pub wip_limit: Option<u32>,
+    pub block_pending_deps: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -445,6 +446,7 @@ impl From<Phase> for PhaseRecord {
             done: p.done,
             hidden: p.hidden,
             wip_limit: p.rules.wip_limit,
+            block_pending_deps: p.rules.block_pending_deps,
         }
     }
 }

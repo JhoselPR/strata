@@ -225,6 +225,24 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
 }
 
 @MainActor
+@Test func detail_moving_to_done_with_pending_dependency_asks() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, phases, task) = try setup(dir)
+    let other = try app.store.createTask(scope: nil, title: "Beta", phaseId: phases[1].id, description: "")
+    _ = try app.store.addDependency(taskId: task.id, new: .task(taskId: other.id))
+    app.reload()
+    let label = try #require(app.store.dependencies(taskId: task.id).first).label
+    let model = TaskDetailModel(app: app, taskId: task.id)
+    model.setPhase(phases[2].id)
+    #expect(model.pendingMove?.kind == .dependencies([label]))
+    #expect(model.task?.phaseId == phases[0].id)
+    model.confirmMove()
+    #expect(model.pendingMove == nil)
+    #expect(model.task?.phaseId == phases[2].id)
+}
+
+@MainActor
 @Test func checklist_operations() throws {
     let dir = tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }

@@ -3,12 +3,29 @@ import Observation
 
 public enum BoardDirection { case up, down, left, right }
 
-/// A move the core refused because of phase rules, waiting for the user to force it.
+/// Why a move waits for the user.
+public enum PendingMoveKind: Equatable {
+    /// The core refused it because of phase rules.
+    case rule
+    /// The task still depends on these unfinished tasks (their labels).
+    case dependencies([String])
+}
+
+/// A move waiting for the user to confirm it.
 public struct PendingMove: Equatable {
     public let taskId: String
     public let phaseId: String
     public let before: String?
     public let message: String
+    public let kind: PendingMoveKind
+
+    public init(taskId: String, phaseId: String, before: String?, message: String, kind: PendingMoveKind = .rule) {
+        self.taskId = taskId
+        self.phaseId = phaseId
+        self.before = before
+        self.message = message
+        self.kind = kind
+    }
 }
 
 /// An archive the core refused because other tasks depend on it.
@@ -108,7 +125,19 @@ public final class BoardModel {
         let others = tasks(in: phaseId).filter { $0.id != taskId }
         let index = before.flatMap { id in others.firstIndex { $0.id == id } } ?? others.count
         if current.phaseId == phaseId, current.index == index { return }
-        if let error = write(taskId, phaseId: phaseId, before: before, force: false, from: current.phaseId) {
+        if let target = phases.first(where: { $0.id == phaseId }),
+           let blockers = try? DoneGuard.blockers(
+               store: app.store, taskId: taskId, from: phases.first { $0.id == current.phaseId }, to: target),
+           !blockers.isEmpty {
+            pendingMove = PendingMove(
+                taskId: taskId, phaseId: phaseId, before: before, message: "", kind: .dependencies(blockers))
+            return
+        }
+        attemptMove(taskId, phaseId: phaseId, before: before, from: current.phaseId)
+    }
+
+    private func attemptMove(_ taskId: String, phaseId: String, before: String?, from: String?) {
+        if let error = write(taskId, phaseId: phaseId, before: before, force: false, from: from) {
             if case StrataError.RuleViolation = error {
                 pendingMove = PendingMove(
                     taskId: taskId, phaseId: phaseId, before: before, message: ErrorText.message(error))
@@ -122,6 +151,10 @@ public final class BoardModel {
         guard let move = pendingMove else { return }
         pendingMove = nil
         let from = location(of: move.taskId)?.phaseId
+        if case .dependencies = move.kind {
+            attemptMove(move.taskId, phaseId: move.phaseId, before: move.before, from: from)
+            return
+        }
         if let error = write(move.taskId, phaseId: move.phaseId, before: move.before, force: true, from: from) {
             showFailure(error)
         }

@@ -162,9 +162,9 @@ private func task(_ id: String, phase: String = "todo", due: String? = nil, prio
 }
 
 private let testPhases = [
-    PhaseRecord(id: "todo", name: "To do", color: "#000000", sort: 1, done: false, hidden: false, wipLimit: nil),
-    PhaseRecord(id: "doing", name: "Doing", color: "#000000", sort: 2, done: false, hidden: false, wipLimit: nil),
-    PhaseRecord(id: "done", name: "Done", color: "#000000", sort: 3, done: true, hidden: false, wipLimit: nil),
+    PhaseRecord(id: "todo", name: "To do", color: "#000000", sort: 1, done: false, hidden: false, wipLimit: nil, blockPendingDeps: false),
+    PhaseRecord(id: "doing", name: "Doing", color: "#000000", sort: 2, done: false, hidden: false, wipLimit: nil, blockPendingDeps: false),
+    PhaseRecord(id: "done", name: "Done", color: "#000000", sort: 3, done: true, hidden: false, wipLimit: nil, blockPendingDeps: false),
 ]
 
 @Test func open_tasks_follow_next_task_order() {

@@ -120,16 +120,7 @@ struct TaskPanelView: View {
             return .handled
         }
         .sheet(isPresented: $showMove) { MoveToScopeSheet(app: app, detail: detail) }
-        .alert(
-            L("Move blocked"),
-            isPresented: Binding(get: { detail.pendingMove != nil }, set: { if !$0 { detail.cancelMove() } }),
-            presenting: detail.pendingMove
-        ) { _ in
-            Button(L("Cancel"), role: .cancel) { detail.cancelMove() }
-            Button(L("Move anyway")) { detail.confirmMove() }
-        } message: { move in
-            Text(verbatim: move.message)
-        }
+        .pendingMoveAlert(detail.pendingMove, cancel: { detail.cancelMove() }, confirm: { detail.confirmMove() })
         .alert(
             L("Other tasks depend on this one"),
             isPresented: Binding(get: { detail.pendingArchive != nil }, set: { if !$0 { detail.cancelArchive() } }),

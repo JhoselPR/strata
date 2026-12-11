@@ -53,7 +53,7 @@ ES = {
 "Checklist: “%@” reopened":"Checklist: «%@» reabierto","Checklist: “%@” edited":"Checklist: «%@» editado",
 "Dependency added: %@":"Dependencia añadida: %@","Dependency added":"Dependencia añadida","Dependency removed: %@":"Dependencia quitada: %@","Dependency removed":"Dependencia quitada",
 "Dependency resolved: %@":"Dependencia resuelta: %@","Dependency resolved":"Dependencia resuelta","Dependency reopened: %@":"Dependencia reabierta: %@","Dependency reopened":"Dependencia reabierta",
-"New task":"Nueva tarea","Task title":"Título de la tarea","Move blocked":"Movimiento bloqueado","Move anyway":"Mover igualmente",
+"New task":"Nueva tarea","Task title":"Título de la tarea","Move blocked":"Movimiento bloqueado","Move anyway":"Mover igualmente","This task depends on %lld unfinished task(s)":"Esta tarea depende de %lld tarea(s) sin terminar","and %lld more":"y %lld más","Complete anyway":"Completar igualmente",
 "Other tasks depend on this one":"Otras tareas dependen de esta","Archive anyway":"Archivar igualmente","Blocked by %lld":"Bloqueada por %lld",
 "Checklist item":"Elemento de la lista",
 }

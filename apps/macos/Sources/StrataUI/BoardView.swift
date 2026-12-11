@@ -80,16 +80,7 @@ struct BoardView: View {
         }
         // Closing the new-task field hands the keyboard back to the board.
         .onChange(of: addingIn) { _, new in if new == nil { focused = true } }
-        .alert(
-            L("Move blocked"),
-            isPresented: Binding(get: { model.pendingMove != nil }, set: { if !$0 { model.cancelMove() } }),
-            presenting: model.pendingMove
-        ) { _ in
-            Button(L("Cancel"), role: .cancel) { model.cancelMove() }
-            Button(L("Move anyway")) { model.confirmMove() }
-        } message: { move in
-            Text(verbatim: move.message)
-        }
+        .pendingMoveAlert(model.pendingMove, cancel: { model.cancelMove() }, confirm: { model.confirmMove() })
         .alert(
             L("Other tasks depend on this one"),
             isPresented: Binding(get: { model.pendingArchive != nil }, set: { if !$0 { model.cancelArchive() } }),

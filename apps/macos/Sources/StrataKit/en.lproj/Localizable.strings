@@ -61,6 +61,7 @@
 "Color of “%@”" = "Color of “%@”";
 "Color…" = "Color…";
 "Coming soon" = "Coming soon";
+"Complete anyway" = "Complete anyway";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Connect Claude to your tasks: the MCP server uses the same data as the app.";
 "Context" = "Context";
 "Copy" = "Copy";
@@ -245,6 +246,7 @@
 "This collection has projects and there's no other collection to move them to. Create another collection first." = "This collection has projects and there's no other collection to move them to. Create another collection first.";
 "This color is darker than usual in this mode; the text adjusts to stay readable." = "This color is darker than usual in this mode; the text adjusts to stay readable.";
 "This color is lighter than usual in this mode; the text adjusts to stay readable." = "This color is lighter than usual in this mode; the text adjusts to stay readable.";
+"This task depends on %lld unfinished task(s)" = "This task depends on %lld unfinished task(s)";
 "This task is archived" = "This task is archived";
 "This week" = "This week";
 "Title: “%@”" = "Title: “%@”";
@@ -259,6 +261,7 @@
 "What are you waiting for?" = "What are you waiting for?";
 "Work area background" = "Work area background";
 "a11y.pinned" = "Pinned";
+"and %lld more" = "and %lld more";
 "error.attachment.extension" = "extension not allowed: %1$@";
 "error.attachment.not_found" = "attachment not found: %1$@";
 "error.attachment.path_invalid" = "invalid attachment path: %1$@";

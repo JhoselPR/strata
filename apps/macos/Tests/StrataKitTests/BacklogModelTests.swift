@@ -164,6 +164,26 @@ private func sql(_ dir: URL, _ statement: String, _ app: AppModel) {
 }
 
 @MainActor
+@Test func backlog_moving_to_done_with_pending_dependency_asks() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let phases = try app.store.phases(scope: nil).sorted { $0.sort < $1.sort }
+    let a = try task(app, "A", phase: 0)
+    let b = try task(app, "B", phase: 1)
+    _ = try app.store.addDependency(taskId: a.id, new: .task(taskId: b.id))
+    app.reload()
+    let label = try #require(app.store.dependencies(taskId: a.id).first).label
+    let m = model(app)
+    m.setPhase(a.id, phaseId: phases[2].id)
+    #expect(m.pendingMove?.kind == .dependencies([label]))
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+    m.confirmMove()
+    #expect(m.pendingMove == nil)
+    #expect(try app.store.task(id: a.id).phaseId == phases[2].id)
+}
+
+@MainActor
 @Test func archived_tasks_filter_by_project_and_restore() throws {
     let dir = tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }

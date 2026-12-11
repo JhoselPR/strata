@@ -61,6 +61,7 @@
 "Color of “%@”" = "Color de «%@»";
 "Color…" = "Color…";
 "Coming soon" = "Próximamente";
+"Complete anyway" = "Completar igualmente";
 "Connect Claude to your tasks: the MCP server uses the same data as the app." = "Conecta Claude a tus tareas: el servidor MCP usa los mismos datos que la app.";
 "Context" = "Contexto";
 "Copy" = "Copiar";
@@ -245,6 +246,7 @@
 "This collection has projects and there's no other collection to move them to. Create another collection first." = "Esta colección tiene proyectos y no hay otra a la que moverlos. Crea antes otra colección.";
 "This color is darker than usual in this mode; the text adjusts to stay readable." = "Este color es más oscuro de lo habitual en este modo; el texto se ajusta para seguir legible.";
 "This color is lighter than usual in this mode; the text adjusts to stay readable." = "Este color es más claro de lo habitual en este modo; el texto se ajusta para seguir legible.";
+"This task depends on %lld unfinished task(s)" = "Esta tarea depende de %lld tarea(s) sin terminar";
 "This task is archived" = "Esta tarea está archivada";
 "This week" = "Esta semana";
 "Title: “%@”" = "Título: «%@»";
@@ -259,6 +261,7 @@
 "What are you waiting for?" = "¿Qué estás esperando?";
 "Work area background" = "Fondo del área de trabajo";
 "a11y.pinned" = "Fijado";
+"and %lld more" = "y %lld más";
 "error.attachment.extension" = "Extensión no permitida: %1$@";
 "error.attachment.not_found" = "No se encontró el adjunto: %1$@";
 "error.attachment.path_invalid" = "Ruta de adjunto no válida: %1$@";

@@ -371,3 +371,97 @@ private func general(_ dir: URL) throws -> (AppModel, BoardModel, [PhaseRecord])
     #expect(board.tasks(in: phases[1].id).map(\.title) == ["B", "A"])
     #expect(board.loadCount == loads)
 }
+
+// MARK: Pending dependencies when completing
+
+/// A (phase 0) depends on B (phase 1, open). Returns the label the core gives the dependency.
+@MainActor
+private func dependent(_ app: AppModel, _ phases: [PhaseRecord]) throws -> (TaskRecord, TaskRecord, String) {
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[1].id)
+    _ = try app.store.addDependency(taskId: a.id, new: .task(taskId: b.id))
+    app.reload()
+    let label = try #require(app.store.dependencies(taskId: a.id).first).label
+    return (a, b, label)
+}
+
+@MainActor
+@Test func moving_to_done_with_pending_dependency_asks() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let (a, _, label) = try dependent(app, phases)
+    board.move(a.id, to: phases[2].id, before: nil)
+    #expect(board.pendingMove?.kind == .dependencies([label]))
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+    #expect(app.alert == nil)
+}
+
+@MainActor
+@Test func no_warning_between_done_phases() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    sql(dir, "UPDATE phases SET done = 1 WHERE id = '\(phases[1].id)'", app)
+    let a = try newTask(app, "A", phase: phases[1].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    _ = try app.store.addDependency(taskId: a.id, new: .task(taskId: b.id))
+    app.reload()
+    board.move(a.id, to: phases[2].id, before: nil)
+    #expect(board.pendingMove == nil)
+    #expect(try app.store.task(id: a.id).phaseId == phases[2].id)
+}
+
+@MainActor
+@Test func no_warning_without_pending() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[2].id)
+    _ = try app.store.addDependency(taskId: a.id, new: .task(taskId: b.id))
+    app.reload()
+    board.move(a.id, to: phases[2].id, before: nil)
+    #expect(board.pendingMove == nil)
+    #expect(try app.store.task(id: a.id).phaseId == phases[2].id)
+}
+
+@MainActor
+@Test func rule_phase_shows_only_rule_alert() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let (a, _, _) = try dependent(app, phases)
+    sql(dir, "UPDATE phases SET rules = '{\"block_pending_deps\":true}' WHERE id = '\(phases[2].id)'", app)
+    board.move(a.id, to: phases[2].id, before: nil)
+    #expect(board.pendingMove?.kind == .rule)
+}
+
+@MainActor
+@Test func confirming_dependency_warning_still_checks_rules() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let (a, _, _) = try dependent(app, phases)
+    _ = try newTask(app, "C", phase: phases[2].id)
+    sql(dir, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[2].id)'", app)
+    board.move(a.id, to: phases[2].id, before: nil)
+    #expect(board.pendingMove?.kind != .rule)
+    board.confirmMove()
+    #expect(board.pendingMove?.kind == .rule)
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+}
+
+@MainActor
+@Test func confirming_dependency_warning_moves_once() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let (a, _, _) = try dependent(app, phases)
+    board.move(a.id, to: phases[2].id, before: nil)
+    board.confirmMove()
+    #expect(board.pendingMove == nil)
+    #expect(try app.store.task(id: a.id).phaseId == phases[2].id)
+    app.undo()
+    #expect(try app.store.task(id: a.id).phaseId == phases[0].id)
+}

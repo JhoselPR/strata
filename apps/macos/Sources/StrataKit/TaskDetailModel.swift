@@ -194,6 +194,17 @@ public final class TaskDetailModel {
 
     public func setPhase(_ phaseId: String) {
         guard !isReadOnly, let task, task.phaseId != phaseId else { return }
+        if let target = phases.first(where: { $0.id == phaseId }),
+           let blockers = try? DoneGuard.blockers(
+               store: app.store, taskId: taskId, from: phases.first { $0.id == task.phaseId }, to: target),
+           !blockers.isEmpty {
+            pendingMove = PendingMove(taskId: taskId, phaseId: phaseId, before: nil, message: "", kind: .dependencies(blockers))
+            return
+        }
+        attemptMove(phaseId)
+    }
+
+    private func attemptMove(_ phaseId: String) {
         if let error = app.attempt({ _ = try $0.moveTask(id: taskId, phaseId: phaseId, before: nil, force: false) }) {
             if case StrataError.RuleViolation = error {
                 pendingMove = PendingMove(
@@ -207,6 +218,10 @@ public final class TaskDetailModel {
     public func confirmMove() {
         guard let move = pendingMove else { return }
         pendingMove = nil
+        if case .dependencies = move.kind {
+            attemptMove(move.phaseId)
+            return
+        }
         app.perform { _ = try $0.moveTask(id: move.taskId, phaseId: move.phaseId, before: move.before, force: true) }
     }
 
