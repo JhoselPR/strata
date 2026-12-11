@@ -131,9 +131,25 @@ public final class TaskDetailModel {
         for id in ids {
             if let t = try? app.store.task(id: id) { tasks[id] = "\(t.displayId) \(t.title)" }
         }
+        // Earlier events may name phases and labels of scopes the task has since left.
+        var phaseNames = Dictionary(phases.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        var labelNames = Dictionary(labels.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        var pastScopes: Set<String?> = [nil]
+        for e in events where e.table == "tasks" && e.entityId == taskId && e.field == "scope" {
+            for json in [e.oldJson, e.newJson] {
+                guard let data = json?.data(using: .utf8),
+                      let id = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String
+                else { continue }
+                pastScopes.insert(id)
+            }
+        }
+        for scope in pastScopes {
+            for p in (try? app.store.phases(scope: scope)) ?? [] { phaseNames[p.id] = phaseNames[p.id] ?? p.name }
+            for l in (try? app.store.labels(scope: scope)) ?? [] { labelNames[l.id] = labelNames[l.id] ?? l.name }
+        }
         return HistoryContext(
-            phases: Dictionary(phases.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
-            labels: Dictionary(labels.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
+            phases: phaseNames,
+            labels: labelNames,
             people: Dictionary(people.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
             tasks: tasks)
     }

@@ -261,3 +261,26 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
     #expect(model.task?.scope == nil)
     #expect(model.phases.map(\.id) == (try app.store.phases(scope: nil)).map(\.id))
 }
+
+@MainActor
+@Test func history_names_phases_after_scope_move() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, _, task) = try setup(dir)
+    let project = try app.store.createProject(
+        collectionId: try app.store.createCollection(name: "C", symbol: "folder", color: "#0090FF").id,
+        name: "P", key: "PP", symbol: "folder")
+    let projectPhases = try app.store.phases(scope: project.id).sorted { $0.sort < $1.sort }
+    let label = try app.store.createLabel(scope: project.id, name: "ProjLabel", color: "#E5484D")
+    let model = TaskDetailModel(app: app, taskId: task.id)
+    model.moveToScope(project.id, phaseId: projectPhases[0].id)
+    model.setPhase(projectPhases[1].id)
+    model.setLabels([label.id])
+    model.moveToScope(nil, phaseId: nil)
+    #expect(model.task?.scope == nil)
+    let text = model.history.map(\.text).joined(separator: "\n")
+    #expect(text.contains(projectPhases[1].name))
+    #expect(text.contains("ProjLabel"))
+    #expect(!text.contains(projectPhases[1].id))
+    #expect(!text.contains(label.id))
+}
