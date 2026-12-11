@@ -42,7 +42,8 @@ struct BoardView: View {
                 ForEach(model.phases, id: \.id) { phase in
                     BoardColumn(
                         model: model, phase: phase, translucent: translucent,
-                        addingIn: $addingIn, targetedCard: $targetedCard)
+                        addingIn: $addingIn, targetedCard: $targetedCard,
+                        onSelect: { model.select(taskId: $0); focused = true })
                 }
             }
             .padding(12)
@@ -52,6 +53,9 @@ struct BoardView: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat], action: handleKey)
+        .onAppear { focused = true }
+        // Closing the new-task field hands the keyboard back to the board.
+        .onChange(of: addingIn) { _, new in if new == nil { focused = true } }
         .alert(
             L("Move blocked"),
             isPresented: Binding(get: { model.pendingMove != nil }, set: { if !$0 { model.cancelMove() } }),
@@ -76,27 +80,38 @@ struct BoardView: View {
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         // A column's new-task field owns the keyboard while it is open.
-        guard addingIn == nil else { return .ignored }
-        let option = press.modifiers == .option
-        let plain = press.modifiers.isEmpty
-        switch press.key {
-        case .leftArrow where option: model.shiftPhase(-1)
-        case .rightArrow where option: model.shiftPhase(1)
-        case .upArrow where option: model.reorder(-1)
-        case .downArrow where option: model.reorder(1)
-        case .leftArrow where plain: model.select(.left)
-        case .rightArrow where plain: model.select(.right)
-        case .upArrow where plain: model.select(.up)
-        case .downArrow where plain: model.select(.down)
-        case .return where plain:
+        guard addingIn == nil, let key = boardKey(press.key) else { return .ignored }
+        // Only these four count: Caps Lock, numeric-pad and function flags are noise.
+        var modifiers: BoardKeyModifiers = []
+        if press.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if press.modifiers.contains(.control) { modifiers.insert(.control) }
+        if press.modifiers.contains(.option) { modifiers.insert(.option) }
+        if press.modifiers.contains(.command) { modifiers.insert(.command) }
+        guard let action = BoardKeyAction.resolve(key, modifiers: modifiers) else { return .ignored }
+        switch action {
+        case .select(let direction): model.select(direction)
+        case .shiftPhase(let delta): model.shiftPhase(delta)
+        case .reorder(let delta): model.reorder(delta)
+        case .open:
             guard let id = model.selection else { return .ignored }
             onOpen(id)
-        case .delete where press.modifiers == .command:
+        case .archive:
             guard let id = model.selection else { return .ignored }
             model.archive(id)
-        default: return .ignored
         }
         return .handled
+    }
+
+    private func boardKey(_ key: KeyEquivalent) -> BoardKey? {
+        switch key {
+        case .leftArrow: .left
+        case .rightArrow: .right
+        case .upArrow: .up
+        case .downArrow: .down
+        case .return: .return
+        case .delete: .delete
+        default: nil
+        }
     }
 }
 
@@ -106,6 +121,7 @@ private struct BoardColumn: View {
     let translucent: Bool
     @Binding var addingIn: String?
     @Binding var targetedCard: String?
+    let onSelect: (String) -> Void
 
     @State private var columnTargeted = false
 
@@ -166,7 +182,7 @@ private struct BoardColumn: View {
                 task: task, phase: phase, labels: model.labels, people: model.people,
                 isSelected: model.selection == task.id)
         }
-        .onTapGesture { model.select(taskId: task.id) }
+        .onTapGesture { onSelect(task.id) }
         .draggable(TaskDragItem(taskId: task.id))
         .dropDestination(for: TaskDragItem.self) { items, _ in
             targetedCard = nil
