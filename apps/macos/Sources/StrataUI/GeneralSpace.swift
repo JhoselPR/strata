@@ -56,7 +56,9 @@ struct GeneralWorkArea: View {
                     if let summary, let app {
                         ProjectSummaryCard(model: app, project: summary, onOpen: onOpenSummary)
                     } else if view == .archived {
-                        ArchivedView(model: model)
+                        ArchivedView(model: model, app: app)
+                    } else if view == .backlog || view == .pinned, let app {
+                        TaskListHost(app: app, pinnedOnly: view == .pinned)
                     } else if view == .generalBoard, let app {
                         BoardHost(app: app, scope: nil, translucent: translucent)
                     } else {

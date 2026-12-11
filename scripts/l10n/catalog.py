@@ -57,6 +57,12 @@ ES = {
 "Other tasks depend on this one":"Otras tareas dependen de esta","Archive anyway":"Archivar igualmente","Blocked by %lld":"Bloqueada por %lld",
 }
 ES.update({
+"All projects":"Todos los proyectos","Archived tasks":"Tareas archivadas","Change phase":"Cambiar fase","Collection and project":"Colección y proyecto",
+"Due date":"Fecha de fin","Group by":"Agrupar por","High":"Alta","Later on":"Más adelante","Low":"Baja","Medium":"Media","No archived tasks":"No hay tareas archivadas",
+"No date":"Sin fecha","No pinned tasks":"No hay tareas fijadas","No priority":"Ninguna","No project":"Sin proyecto","No tasks":"No hay tareas","Overdue":"Vencidas",
+"Phase: %@":"Fase: %@","This week":"Esta semana","Urgent":"Urgente",
+})
+ES.update({
 "Add":"Añadir","Add date":"Añadir fecha","Add dependency":"Añadir dependencia","Add item":"Añadir elemento","Add labels":"Añadir etiquetas",
 "Agent":"Agente","App":"App","Assignee":"Responsable","Back to panel":"Volver al panel","Back to panel (⌘↩)":"Volver al panel (⌘↩)",
 "Checklist":"Checklist","Choose…":"Elegir…","Close":"Cerrar","Close (Esc)":"Cerrar (Esc)","Delete item":"Eliminar elemento",

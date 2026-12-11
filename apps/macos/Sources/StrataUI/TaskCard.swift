@@ -138,7 +138,7 @@ enum TaskDates {
 
     static func short(_ iso: String) -> String {
         guard let date = parser.date(from: iso) else { return iso }
-        return date.formatted(.dateTime.day().month(.abbreviated))
+        return date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.locale))
     }
 
     /// True when the day is before today (local calendar).
