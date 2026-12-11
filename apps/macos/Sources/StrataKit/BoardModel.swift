@@ -31,6 +31,7 @@ public final class BoardModel {
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private let scope: String?
+    @ObservationIgnored private var observer: ReloadObserverToken?
     private var columns: [String: [TaskRecord]] = [:]
 
     private static let loadSource = "board"
@@ -39,7 +40,21 @@ public final class BoardModel {
         self.app = app
         self.scope = scope
         load()
-        app.addReloadObserver { [weak self] in self?.load() }
+        observer = app.addReloadObserver { [weak self] in self?.load() }
+    }
+
+    /// Stops following reloads; call when the board is no longer shown.
+    public func stop() {
+        guard let observer else { return }
+        app.removeReloadObserver(observer)
+        self.observer = nil
+    }
+
+    /// Follows reloads again after `stop()`.
+    public func start() {
+        guard observer == nil else { return }
+        observer = app.addReloadObserver { [weak self] in self?.load() }
+        load()
     }
 
     public func tasks(in phaseId: String) -> [TaskRecord] {
@@ -56,8 +71,9 @@ public final class BoardModel {
             let labels = try app.store.labels(scope: scope)
             let people = try app.store.people()
 
+            let visible = Set(phases.map(\.id))
             var columns: [String: [TaskRecord]] = [:]
-            for task in all.sorted(by: { $0.sort < $1.sort }) where !task.archived {
+            for task in all.sorted(by: { $0.sort < $1.sort }) where !task.archived && visible.contains(task.phaseId) {
                 columns[task.phaseId, default: []].append(task)
             }
             self.phases = phases
@@ -158,6 +174,11 @@ public final class BoardModel {
     }
 
     // MARK: Selection
+
+    /// Selects a task on the board (a click); unknown tasks are ignored.
+    public func select(taskId: String) {
+        if location(of: taskId) != nil { selection = taskId }
+    }
 
     public func select(_ direction: BoardDirection) {
         guard let selection, let current = location(of: selection),

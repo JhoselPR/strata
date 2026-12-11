@@ -31,6 +31,8 @@ struct GeneralWorkArea: View {
     /// The project picked in Home's tree, shown as a summary instead of the view.
     var summary: ProjectRecord? = nil
     var app: AppModel? = nil
+    /// The theme background is an image: board columns turn translucent.
+    var translucent = false
     var onOpenSummary: () -> Void = {}
     @Binding var sheet: GeneralSheet?
     @Environment(\.titleBarLeading) private var titleBarLeading
@@ -55,6 +57,8 @@ struct GeneralWorkArea: View {
                         ProjectSummaryCard(model: app, project: summary, onOpen: onOpenSummary)
                     } else if view == .archived {
                         ArchivedView(model: model)
+                    } else if view == .generalBoard, let app {
+                        BoardHost(app: app, scope: nil, translucent: translucent)
                     } else {
                         ComingSoonView(view: view)
                     }

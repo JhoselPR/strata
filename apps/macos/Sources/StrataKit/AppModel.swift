@@ -30,7 +30,7 @@ public final class AppModel {
     /// Number of reloads done so far (for tests).
     public private(set) var reloadCount = 0
 
-    @ObservationIgnored private var reloadObservers: [@MainActor () -> Void] = []
+    @ObservationIgnored private var reloadObservers: [(token: ReloadObserverToken, run: @MainActor () -> Void)] = []
     @ObservationIgnored private var lastVersion: Int64 = 0
 
     public init(dataDir: URL) throws {
@@ -55,8 +55,16 @@ public final class AppModel {
     }
 
     /// Registers a callback run after every successful reload, once the lists are updated.
-    public func addReloadObserver(_ observer: @escaping @MainActor () -> Void) {
-        reloadObservers.append(observer)
+    @discardableResult
+    public func addReloadObserver(_ observer: @escaping @MainActor () -> Void) -> ReloadObserverToken {
+        let token = ReloadObserverToken()
+        reloadObservers.append((token, observer))
+        return token
+    }
+
+    /// Stops calling an observer registered with `addReloadObserver`.
+    public func removeReloadObserver(_ token: ReloadObserverToken) {
+        reloadObservers.removeAll { $0.token == token }
     }
 
     /// Reads every list, then updates them all at once. A failure changes nothing and
@@ -84,7 +92,7 @@ public final class AppModel {
             lastVersion = version
             reloadCount += 1
             clearLoadFailure(source: Self.reloadSource)
-            reloadObservers.forEach { $0() }
+            for observer in reloadObservers { observer.run() }
         } catch {
             reportReloadFailure(error)
         }
@@ -155,4 +163,10 @@ public final class AppModel {
     public func redo() {
         perform { _ = try $0.redo() }
     }
+}
+
+/// Identifies a reload observer so it can be removed.
+public struct ReloadObserverToken: Hashable, Sendable {
+    private let id = UUID()
+    public init() {}
 }

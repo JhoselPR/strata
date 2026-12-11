@@ -164,3 +164,19 @@ private func tempDir() -> URL {
     #expect(b.path == home.appendingPathComponent("Library/Application Support/Strata").path)
     #expect(FileManager.default.fileExists(atPath: b.path))
 }
+
+@MainActor
+@Test func removed_observer_is_not_called() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = try AppModel(dataDir: dir)
+    var kept = 0
+    var removed = 0
+    _ = model.addReloadObserver { kept += 1 }
+    let token = model.addReloadObserver { removed += 1 }
+    model.reload()
+    #expect(kept == 1 && removed == 1)
+    model.removeReloadObserver(token)
+    model.reload()
+    #expect(kept == 2 && removed == 1)
+}

@@ -11,6 +11,7 @@
 "Add a matching color" = "Add a matching color";
 "Another project already uses that key." = "Another project already uses that key.";
 "Archive" = "Archive";
+"Archive anyway" = "Archive anyway";
 "Archived" = "Archived";
 "Archived projects" = "Archived projects";
 "Assignee removed" = "Assignee removed";
@@ -18,6 +19,7 @@
 "Auto" = "Auto";
 "Background" = "Background";
 "Backlog" = "Backlog";
+"Blocked by %lld" = "Blocked by %lld";
 "Board" = "Board";
 "Bundle the app with scripts/bundle-app.sh to get the server's path" = "Bundle the app with scripts/bundle-app.sh to get the server's path";
 "Calendar" = "Calendar";
@@ -88,6 +90,8 @@
 "Later" = "Later";
 "Light" = "Light";
 "Mode" = "Mode";
+"Move anyway" = "Move anyway";
+"Move blocked" = "Move blocked";
 "Move to" = "Move to";
 "Move to collection" = "Move to collection";
 "Moved despite a phase rule" = "Moved despite a phase rule";
@@ -99,6 +103,7 @@
 "New collection…" = "New collection…";
 "New project" = "New project";
 "New project…" = "New project…";
+"New task" = "New task";
 "New…" = "New…";
 "Next Space" = "Next Space";
 "Next: %@" = "Next: %@";
@@ -111,6 +116,7 @@
 "Open" = "Open";
 "Open space" = "Open space";
 "Open the macOS color picker" = "Open the macOS color picker";
+"Other tasks depend on this one" = "Other tasks depend on this one";
 "Other tasks depend on this one: %@." = "Other tasks depend on this one: %@.";
 "Pin" = "Pin";
 "Pinned" = "Pinned";
@@ -147,6 +153,7 @@
 "System" = "System";
 "Task archived" = "Task archived";
 "Task pinned" = "Task pinned";
+"Task title" = "Task title";
 "Task unpinned" = "Task unpinned";
 "That key already exists: %@" = "That key already exists: %@";
 "That would create a dependency cycle." = "That would create a dependency cycle.";

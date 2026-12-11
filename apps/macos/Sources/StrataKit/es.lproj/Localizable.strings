@@ -11,6 +11,7 @@
 "Add a matching color" = "Añadir un color que combine";
 "Another project already uses that key." = "Esa clave ya la usa otro proyecto.";
 "Archive" = "Archivar";
+"Archive anyway" = "Archivar igualmente";
 "Archived" = "Archivados";
 "Archived projects" = "Proyectos archivados";
 "Assignee removed" = "Responsable quitado";
@@ -18,6 +19,7 @@
 "Auto" = "Auto";
 "Background" = "Fondo";
 "Backlog" = "Backlog";
+"Blocked by %lld" = "Bloqueada por %lld";
 "Board" = "Tablero";
 "Bundle the app with scripts/bundle-app.sh to get the server's path" = "Empaqueta la app con scripts/bundle-app.sh para obtener la ruta del servidor";
 "Calendar" = "Calendario";
@@ -88,6 +90,8 @@
 "Later" = "Más tarde";
 "Light" = "Claro";
 "Mode" = "Modo";
+"Move anyway" = "Mover igualmente";
+"Move blocked" = "Movimiento bloqueado";
 "Move to" = "Mover a";
 "Move to collection" = "Mover a colección";
 "Moved despite a phase rule" = "Movida pese a una regla de fase";
@@ -99,6 +103,7 @@
 "New collection…" = "Nueva colección…";
 "New project" = "Nuevo proyecto";
 "New project…" = "Nuevo proyecto…";
+"New task" = "Nueva tarea";
 "New…" = "Nueva…";
 "Next Space" = "Espacio siguiente";
 "Next: %@" = "Siguiente: %@";
@@ -111,6 +116,7 @@
 "Open" = "Abrir";
 "Open space" = "Abrir espacio";
 "Open the macOS color picker" = "Abrir el selector de color de macOS";
+"Other tasks depend on this one" = "Otras tareas dependen de esta";
 "Other tasks depend on this one: %@." = "Otras tareas dependen de esta: %@.";
 "Pin" = "Fijar";
 "Pinned" = "Fijadas";
@@ -147,6 +153,7 @@
 "System" = "Sistema";
 "Task archived" = "Tarea archivada";
 "Task pinned" = "Tarea fijada";
+"Task title" = "Título de la tarea";
 "Task unpinned" = "Tarea desfijada";
 "That key already exists: %@" = "Esa clave ya existe: %@";
 "That would create a dependency cycle." = "Eso crearía un ciclo de dependencias.";

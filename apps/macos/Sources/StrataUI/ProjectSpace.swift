@@ -5,6 +5,8 @@ import StrataKit
 struct ProjectSpace: View {
     @Bindable var model: AppModel
     let project: ProjectRecord
+    /// The theme background is an image: board columns turn translucent.
+    var translucent = false
 
     var body: some View {
         let space = Space.project(id: project.id)
@@ -32,9 +34,15 @@ struct ProjectSpace: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
             Divider()
-            ComingSoonView(view: current)
-                .id(current)
-                .transition(.opacity)
+            Group {
+                if current == .board {
+                    BoardHost(app: model, scope: project.id, translucent: translucent)
+                } else {
+                    ComingSoonView(view: current)
+                }
+            }
+            .id(current)
+            .transition(.opacity)
         }
         .animation(Motion.viewSwitch, value: current)
     }

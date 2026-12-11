@@ -234,3 +234,40 @@ private func general(_ dir: URL) throws -> (AppModel, BoardModel, [PhaseRecord])
     app.perform { _ = try $0.archiveTask(id: a.id, force: false) }
     #expect(board.selection == nil)
 }
+
+@MainActor
+@Test func hidden_phase_tasks_are_not_on_the_board() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try #require(board.create(title: "A", in: phases[1].id))
+    #expect(board.selection == a.id)
+    sql(dir, "UPDATE phases SET hidden = 1 WHERE id = '\(phases[1].id)'", app)
+    #expect(board.tasks(in: phases[1].id).isEmpty)
+    #expect(board.selection == nil)
+    board.select(.down)
+    #expect(board.selection == nil)
+}
+
+@MainActor
+@Test func select_by_id_picks_a_visible_task_only() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[1].id)
+    app.reload()
+    board.select(taskId: b.id)
+    #expect(board.selection == b.id)
+    board.select(taskId: "missing")
+    #expect(board.selection == b.id)
+    board.select(taskId: a.id)
+    #expect(board.selection == a.id)
+}
+
+@Test func initials_use_the_first_two_words() {
+    #expect(PersonInitials.of("Ana García") == "AG")
+    #expect(PersonInitials.of("  maría   del mar ") == "MD")
+    #expect(PersonInitials.of("Zoe") == "Z")
+    #expect(PersonInitials.of("") == "")
+}

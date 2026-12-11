@@ -42,10 +42,10 @@ struct MainWindow: View {
                 WorkArea(background: theme.draft.background, imagePath: theme.backgroundImagePath) {
                     Group {
                         if let project = spaces.project(for: spaces.current) {
-                            ProjectSpace(model: model, project: project)
+                            ProjectSpace(model: model, project: project, translucent: isImageBackground)
                         } else {
                             GeneralWorkArea(model: collections, view: model.currentView(for: .general),
-                                            summary: homeSummary, app: model,
+                                            summary: homeSummary, app: model, translucent: isImageBackground,
                                             onOpenSummary: { if let id = spaces.homeProject { spaces.select(.project(id: id)) } },
                                             sheet: $sheet)
                         }
@@ -109,6 +109,10 @@ struct MainWindow: View {
     }
 
     /// The project Home shows as a summary, if any.
+    private var isImageBackground: Bool {
+        if case .image = theme.draft.background { true } else { false }
+    }
+
     private var homeSummary: ProjectRecord? {
         spaces.homeProject.flatMap { id in model.projects.first { $0.id == id } }
     }
