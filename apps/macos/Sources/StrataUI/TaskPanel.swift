@@ -128,6 +128,7 @@ struct TaskPanelOverlay: View {
 private final class OutsideClickMonitor {
     private var token: Any?
     private var downPoint: CGPoint?
+    private var downOnScreen: CGPoint = .zero
     private var downOpenCount = 0
     private var downBlocked = false
 
@@ -151,21 +152,26 @@ private final class OutsideClickMonitor {
               let content = window.contentView else { return }
         // SwiftUI's global space is top-left origin; window coordinates are bottom-left.
         let p = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+        // The travel is measured on screen: dragging the window keeps the point still in it.
+        let onScreen = window.convertPoint(toScreen: event.locationInWindow)
         switch event.type {
         case .leftMouseDown:
             downPoint = p
+            downOnScreen = onScreen
             downOpenCount = panel.openCount
             // A popover is a child window; the click that dismisses it must not close the panel.
             downBlocked = !(window.childWindows ?? []).isEmpty || !window.isKeyWindow
         case .leftMouseUp:
             guard let start = downPoint else { return }
             downPoint = nil
+            let startOnScreen = downOnScreen
             let before = downOpenCount
             let blocked = downBlocked
             // A click on a card opens it during this event; only if nothing opened do we close.
             DispatchQueue.main.async {
                 if !panel.fullScreen, OutsideClick.shouldClose(
-                    down: start, up: p, panel: frame, openCountAtDown: before,
+                    down: start, up: p, panel: frame, downOnScreen: startOnScreen, upOnScreen: onScreen,
+                    openCountAtDown: before,
                     openCountNow: panel.openCount, blocked: blocked) { panel.close() }
             }
         default: break

@@ -137,15 +137,20 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
 
 @Test func outside_click_closes_only_when_clean() {
     let panel = CGRect(x: 100, y: 0, width: 200, height: 400)
+    // Screen points sit 1000 points away from the window's, as a window placed on screen would.
     func close(down: CGPoint = CGPoint(x: 10, y: 10), up: CGPoint = CGPoint(x: 12, y: 10),
-               before: Int = 1, now: Int = 1, blocked: Bool = false) -> Bool {
+               windowMoved: CGFloat = 0, before: Int = 1, now: Int = 1, blocked: Bool = false) -> Bool {
         OutsideClick.shouldClose(down: down, up: up, panel: panel,
+                                 downOnScreen: CGPoint(x: down.x + 1000, y: down.y + 1000),
+                                 upOnScreen: CGPoint(x: up.x + 1000 + windowMoved, y: up.y + 1000),
                                  openCountAtDown: before, openCountNow: now, blocked: blocked)
     }
     #expect(close())
     #expect(!close(down: CGPoint(x: 150, y: 10)))
     #expect(!close(up: CGPoint(x: 150, y: 10)))
     #expect(!close(up: CGPoint(x: 40, y: 10)))   // a drag
+    // Dragging the window by its top strip: the same point in the window, far apart on screen.
+    #expect(!close(up: CGPoint(x: 10, y: 10), windowMoved: 60))
     #expect(!close(now: 2))                       // a card opened
     #expect(!close(blocked: true))                // popover open / not key
 }
