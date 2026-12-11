@@ -271,3 +271,103 @@ private func general(_ dir: URL) throws -> (AppModel, BoardModel, [PhaseRecord])
     #expect(PersonInitials.of("Zoe") == "Z")
     #expect(PersonInitials.of("") == "")
 }
+
+@MainActor
+@Test func own_move_updates_board_without_full_reload() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    let c = try newTask(app, "C", phase: phases[1].id)
+    app.reload()
+    let loads = board.loadCount
+    board.move(b.id, to: phases[1].id, before: c.id)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [a.id])
+    #expect(board.tasks(in: phases[1].id).map(\.id) == [b.id, c.id])
+    board.move(a.id, to: phases[0].id, before: nil)   // same column: no write at all
+    board.move(c.id, to: phases[0].id, before: a.id)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [c.id, a.id])
+    #expect(board.loadCount == loads)
+    // The patched board is what a full read would show.
+    let patched = board.phases.map { board.tasks(in: $0.id).map(\.id) }
+    board.load()
+    #expect(board.phases.map { board.tasks(in: $0.id).map(\.id) } == patched)
+    let stored = try app.store.task(id: b.id).sort
+    #expect(board.tasks(in: phases[1].id).first { $0.id == b.id }?.sort == stored)
+}
+
+@MainActor
+@Test func external_change_after_own_move_still_reloads() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    app.reload()
+    board.move(a.id, to: phases[1].id, before: nil)
+    let loads = board.loadCount
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    _ = try other.setTaskTitle(id: b.id, title: "Agent title")
+    app.refreshIfChanged()
+    #expect(board.loadCount == loads + 1)
+    #expect(board.tasks(in: phases[0].id).first?.title == "Agent title")
+    // An external write that lands during our own move is not hidden by the skip.
+    let c = try other.createTask(scope: nil, title: "C", phaseId: phases[0].id, description: "")
+    board.move(a.id, to: phases[0].id, before: nil)
+    #expect(board.tasks(in: phases[0].id).map(\.id).contains(c.id))
+}
+
+@MainActor
+@Test func move_into_or_out_of_done_phase_reloads_fully() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let done = try #require(phases.first { $0.done })
+    let a = try newTask(app, "A", phase: phases[0].id)
+    app.reload()
+    var loads = board.loadCount
+    board.move(a.id, to: done.id, before: nil)
+    #expect(board.loadCount == loads + 1)
+    #expect(board.tasks(in: done.id).map(\.id) == [a.id])
+    loads = board.loadCount
+    board.move(a.id, to: phases[0].id, before: nil)
+    #expect(board.loadCount == loads + 1)
+}
+
+@MainActor
+@Test func create_archive_and_undo_still_reload_fully() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    let b = try newTask(app, "B", phase: phases[0].id)
+    app.reload()
+    board.move(a.id, to: phases[1].id, before: nil)
+    var loads = board.loadCount
+    app.undo()
+    #expect(board.loadCount == loads + 1)
+    #expect(board.tasks(in: phases[0].id).map(\.id) == [a.id, b.id])
+    #expect(board.tasks(in: phases[1].id).isEmpty)
+    loads = board.loadCount
+    board.create(title: "N", in: phases[0].id)
+    board.archive(b.id)
+    #expect(board.loadCount == loads + 2)
+}
+
+@MainActor
+@Test func confirmed_forced_move_is_patched_too() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, board, phases) = try general(dir)
+    let a = try newTask(app, "A", phase: phases[0].id)
+    sql(dir, "UPDATE phases SET rules = '{\"wip_limit\":1}' WHERE id = '\(phases[1].id)'", app)
+    _ = try newTask(app, "B", phase: phases[1].id)
+    app.reload()
+    board.move(a.id, to: phases[1].id, before: nil)
+    _ = try #require(board.pendingMove)
+    let loads = board.loadCount
+    board.confirmMove()
+    #expect(board.tasks(in: phases[1].id).map(\.title) == ["B", "A"])
+    #expect(board.loadCount == loads)
+}

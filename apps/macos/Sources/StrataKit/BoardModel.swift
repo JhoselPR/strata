@@ -33,8 +33,14 @@ public final class BoardModel {
     @ObservationIgnored private let scope: String?
     @ObservationIgnored private var observer: ReloadObserverToken?
     private var columns: [String: [TaskRecord]] = [:]
+    /// Number of full reads of the board so far (for tests).
+    @ObservationIgnored public private(set) var loadCount = 0
 
     private static let loadSource = "board"
+    /// While one of our own moves runs: the data version before it. A reload at that same version
+    /// has nothing the move does not already tell us.
+    @ObservationIgnored private var ownWriteVersion: Int64?
+    @ObservationIgnored private var skippedOwnReload = false
 
     public init(app: AppModel, scope: String?) {
         self.app = app
@@ -63,6 +69,12 @@ public final class BoardModel {
 
     /// Reads the board; a failure keeps what was showing.
     public func load() {
+        if let expected = ownWriteVersion, app.loadedVersion == expected {
+            // The reload our own move triggered, and nobody else wrote: `move` patches the card.
+            skippedOwnReload = true
+            return
+        }
+        loadCount += 1
         do {
             let phases = try app.store.phases(scope: scope)
                 .filter { !$0.hidden }
@@ -96,7 +108,7 @@ public final class BoardModel {
         let others = tasks(in: phaseId).filter { $0.id != taskId }
         let index = before.flatMap { id in others.firstIndex { $0.id == id } } ?? others.count
         if current.phaseId == phaseId, current.index == index { return }
-        if let error = app.attempt({ _ = try $0.moveTask(id: taskId, phaseId: phaseId, before: before, force: false) }) {
+        if let error = write(taskId, phaseId: phaseId, before: before, force: false, from: current.phaseId) {
             if case StrataError.RuleViolation = error {
                 pendingMove = PendingMove(
                     taskId: taskId, phaseId: phaseId, before: before, message: ErrorText.message(error))
@@ -109,7 +121,45 @@ public final class BoardModel {
     public func confirmMove() {
         guard let move = pendingMove else { return }
         pendingMove = nil
-        app.perform { _ = try $0.moveTask(id: move.taskId, phaseId: move.phaseId, before: move.before, force: true) }
+        let from = location(of: move.taskId)?.phaseId
+        if let error = write(move.taskId, phaseId: move.phaseId, before: move.before, force: true, from: from) {
+            showFailure(error)
+        }
+    }
+
+    /// Moves a task in the core. When only this board's own write changed the data and no done
+    /// phase is involved (a done phase changes the dependents' counts and dimming), the board is
+    /// patched from the returned task instead of reading every card again.
+    private func write(_ taskId: String, phaseId: String, before: String?, force: Bool, from: String?) -> Error? {
+        let involvesDone = [from, phaseId].contains { id in
+            guard let id else { return true }
+            return phases.first { $0.id == id }?.done != false
+        }
+        ownWriteVersion = involvesDone ? nil : app.loadedVersion
+        skippedOwnReload = false
+        var moved: TaskRecord?
+        let error = app.attempt { moved = try $0.moveTask(id: taskId, phaseId: phaseId, before: before, force: force) }
+        let skipped = skippedOwnReload
+        ownWriteVersion = nil
+        skippedOwnReload = false
+        if skipped, error == nil {
+            if let moved, patch(moved, from: from) { return nil }
+            load()
+        }
+        return error
+    }
+
+    /// Puts the moved card in its new column; false when the board does not match what was expected.
+    private func patch(_ moved: TaskRecord, from: String?) -> Bool {
+        guard let from, var source = columns[from], let index = source.firstIndex(where: { $0.id == moved.id }),
+              phases.contains(where: { $0.id == moved.phaseId }) else { return false }
+        source.remove(at: index)
+        columns[from] = source
+        var target = columns[moved.phaseId] ?? []
+        target.append(moved)
+        target.sort { $0.sort < $1.sort }
+        columns[moved.phaseId] = target
+        return true
     }
 
     public func cancelMove() {

@@ -34,6 +34,9 @@ public final class AppModel {
 
     @ObservationIgnored private var reloadObservers: [(token: ReloadObserverToken, run: @MainActor () -> Void)] = []
     @ObservationIgnored private var lastVersion: Int64 = 0
+    /// The data version the lists were last read at. Writes of this connection do not change it;
+    /// it moves when another connection (the MCP server) has written since.
+    public var loadedVersion: Int64 { lastVersion }
 
     public init(dataDir: URL) throws {
         store = try StrataStore.open(dataDir: dataDir.path, locale: AppLanguage.effective())
