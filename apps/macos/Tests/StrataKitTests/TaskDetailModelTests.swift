@@ -284,3 +284,18 @@ private func setup(_ dir: URL) throws -> (AppModel, [PhaseRecord], TaskRecord) {
     #expect(!text.contains(projectPhases[1].id))
     #expect(!text.contains(label.id))
 }
+
+/// The panel shows `history` as is, so the model must hold it newest first.
+@MainActor
+@Test func history_is_newest_first() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, phases, task) = try setup(dir)
+    _ = try app.store.moveTask(id: task.id, phaseId: phases[1].id, before: nil, force: false)
+    app.reload()
+    let model = TaskDetailModel(app: app, taskId: task.id)
+    #expect(model.history.count >= 2)
+    #expect(model.history.last?.text == "Created")
+    #expect(model.history.first?.text != "Created")
+    #expect(model.history.map(\.date) == model.history.map(\.date).sorted(by: >))
+}

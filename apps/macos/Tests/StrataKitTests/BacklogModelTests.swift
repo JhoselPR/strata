@@ -210,3 +210,22 @@ private func sql(_ dir: URL, _ statement: String, _ app: AppModel) {
     app.reload()
     #expect(clockReads > afterGrouping)
 }
+
+/// The core's `week_bounds` is Monday to Sunday whatever the system calendar says.
+@MainActor
+@Test func this_week_is_monday_to_sunday_even_with_a_sunday_start_calendar() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    var sunday = calendar
+    sunday.firstWeekday = 1
+    let sun = try task(app, "Sunday")
+    let mon = try task(app, "Monday")
+    _ = try app.store.setTaskDates(id: sun.id, start: nil, due: "2026-12-13")
+    _ = try app.store.setTaskDates(id: mon.id, start: nil, due: "2026-12-14")
+    app.reload()
+    let m = BacklogModel(app: app, pinnedOnly: false, now: { thursday }, calendar: sunday)
+    m.grouping = .dueDate
+    #expect(m.groups.first { $0.title == "This week" }?.tasks.map(\.id) == [sun.id])
+    #expect(m.groups.first { $0.title == "Later on" }?.tasks.map(\.id) == [mon.id])
+}

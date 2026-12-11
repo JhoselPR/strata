@@ -108,6 +108,7 @@ struct TaskPanelView: View {
         .focusable()
         .focused($focus, equals: .container)
         .focusEffectDisabled()
+        .editsText()
         .onAppear { focus = .container }
         .onChange(of: panel.openTaskId) { focus = .container }
         .onKeyPress(.upArrow) { arrow { panel.showPrevious() } }
@@ -391,6 +392,7 @@ struct TaskDetailsContent: View {
             .accessibilityLabel(item.text)
             .accessibilityValue(item.done ? L("Done") : L("Not done"))
             TextField("", text: binding(.checklist(item.id)))
+                .accessibilityLabel(L("Checklist item"))
                 .textFieldStyle(.plain)
                 .strikethrough(item.done)
                 .foregroundStyle(item.done ? .secondary : .primary)
@@ -531,6 +533,7 @@ private struct DependencyAdder: View {
         }
         .padding(12)
         .frame(width: 280)
+        .editsText()
         .onAppear { loadCandidates() }
     }
 
@@ -611,12 +614,13 @@ struct TaskHistoryList: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    // Newest first.
-                    ForEach(detail.history.reversed()) { line in
+                    // The core already returns it newest first.
+                    ForEach(detail.history) { line in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: line.text).font(.callout)
                             HStack(spacing: 6) {
-                                Text(verbatim: line.date.formatted(date: .abbreviated, time: .shortened))
+                                Text(verbatim: line.date.formatted(
+                                    Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLanguage.locale)))
                                 Text(line.byAgent ? L("Agent") : L("App"))
                                     .padding(.horizontal, 5)
                                     .background(

@@ -61,7 +61,8 @@ struct ProjectSummaryCard: View {
                 if !tasks.isEmpty { taskList }
                 Button(L("Open space"), action: onOpen)
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                    // With a task open over Home, ↩ belongs to the panel.
+                    .keyboardShortcut(panel?.openTaskId == nil ? .defaultAction : nil)
                     .padding(.top, 4)
             }
             .padding(24)

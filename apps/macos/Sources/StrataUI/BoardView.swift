@@ -15,7 +15,7 @@ struct BoardHost: View {
         Group {
             if let model {
                 BoardView(model: model, translucent: translucent, openTaskId: panel?.openTaskId,
-                          onOpen: { open($0, in: model) })
+                          onOpen: { open($0, in: model) }, onClose: { panel?.close() })
             } else {
                 Color.clear
             }
@@ -40,28 +40,40 @@ struct BoardView: View {
     /// The task open in the panel, if any: the board follows it and takes the keys back when it closes.
     let openTaskId: String?
     let onOpen: (String) -> Void
+    let onClose: () -> Void
 
     @FocusState private var focused: Bool
     @State private var addingIn: String?
     @State private var targetedCard: String?
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(model.phases, id: \.id) { phase in
-                    BoardColumn(
-                        model: model, phase: phase, translucent: translucent,
-                        addingIn: $addingIn, targetedCard: $targetedCard,
-                        onSelect: { model.select(taskId: $0); focused = true; onOpen($0) })
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(model.phases, id: \.id) { phase in
+                        BoardColumn(
+                            model: model, phase: phase, translucent: translucent,
+                            addingIn: $addingIn, targetedCard: $targetedCard,
+                            onSelect: select,
+                            onReveal: { reveal(phase.id, with: proxy) })
+                            .id(phase.id)
+                    }
                 }
+                .padding(12)
             }
-            .padding(12)
         }
         .scrollIndicators(.automatic)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat], action: handleKey)
+        // Esc on the board closes the open task: the panel never takes the keys back by itself.
+        .onKeyPress(.escape) {
+            guard addingIn == nil, openTaskId != nil else { return .ignored }
+            onClose()
+            return .handled
+        }
         .onAppear { focused = true }
         .onChange(of: openTaskId) { _, new in
             if let new { model.select(taskId: new) } else { focused = true }
@@ -90,6 +102,21 @@ struct BoardView: View {
         }
     }
 
+    /// A click on a card: it closes any open "New task" field (an unsent title is discarded) and
+    /// selects. The card already open in the panel keeps the keyboard where it is; otherwise
+    /// the board takes it.
+    private func select(_ taskId: String) {
+        addingIn = nil
+        model.select(taskId: taskId)
+        if taskId != openTaskId { focused = true }
+        onOpen(taskId)
+    }
+
+    /// Keeps the selected column on screen when it moves sideways.
+    private func reveal(_ phaseId: String, with proxy: ScrollViewProxy) {
+        withAnimation(Motion.move(Motion.peek, reduce: reduce)) { proxy.scrollTo(phaseId) }
+    }
+
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         // A column's new-task field owns the keyboard while it is open.
         guard addingIn == nil, let key = boardKey(press.key) else { return .ignored }
@@ -101,7 +128,10 @@ struct BoardView: View {
         if press.modifiers.contains(.command) { modifiers.insert(.command) }
         guard let action = BoardKeyAction.resolve(key, modifiers: modifiers) else { return .ignored }
         switch action {
-        case .select(let direction): model.select(direction)
+        case .select(let direction):
+            model.select(direction)
+            // The panel follows the board, so ↑/↓ never leave it showing another task.
+            if openTaskId != nil, let id = model.selection, id != openTaskId { onOpen(id) }
         case .shiftPhase(let delta): model.shiftPhase(delta)
         case .reorder(let delta): model.reorder(delta)
         case .open:
@@ -134,8 +164,11 @@ private struct BoardColumn: View {
     @Binding var addingIn: String?
     @Binding var targetedCard: String?
     let onSelect: (String) -> Void
+    /// Called when the selection lands in this column, to bring it on screen.
+    let onReveal: () -> Void
 
     @State private var columnTargeted = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     private static let width: CGFloat = 270
 
@@ -143,17 +176,26 @@ private struct BoardColumn: View {
         let tasks = model.tasks(in: phase.id)
         VStack(alignment: .leading, spacing: 0) {
             header(count: tasks.count)
-            ScrollView {
-                LazyVStack(spacing: 8) {
-                    ForEach(tasks, id: \.id) { task in
-                        card(task)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(tasks, id: \.id) { task in
+                            card(task)
+                        }
+                        if columnTargeted && targetedCard == nil { dropMark }
+                        Color.clear.frame(height: 24)
                     }
-                    if columnTargeted && targetedCard == nil { dropMark }
-                    Color.clear.frame(height: 24)
+                    .padding(.horizontal, 8)
                 }
-                .padding(.horizontal, 8)
+                .scrollIndicators(.never)
+                // A created, moved or arrow-selected card stays visible. The key changes when the
+                // selection enters this column or its place in it changes.
+                .onChange(of: selectionKey(in: tasks)) { _, key in
+                    guard let id = key?.id else { return }
+                    onReveal()
+                    withAnimation(Motion.move(Motion.peek, reduce: reduce)) { proxy.scrollTo(id) }
+                }
             }
-            .scrollIndicators(.never)
             NewTaskField(model: model, phase: phase, addingIn: $addingIn)
                 .padding(8)
         }
@@ -167,6 +209,16 @@ private struct BoardColumn: View {
         } isTargeted: { columnTargeted = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(phase.name)
+    }
+
+    private struct SelectionKey: Hashable {
+        let id: String
+        let index: Int
+    }
+
+    private func selectionKey(in tasks: [TaskRecord]) -> SelectionKey? {
+        guard let id = model.selection, let index = tasks.firstIndex(where: { $0.id == id }) else { return nil }
+        return SelectionKey(id: id, index: index)
     }
 
     private var columnBackground: AnyShapeStyle {
@@ -192,7 +244,7 @@ private struct BoardColumn: View {
             if targetedCard == task.id { dropMark.padding(.bottom, 4) }
             TaskCard(
                 task: task, phase: phase, labels: model.labels, people: model.people,
-                isSelected: model.selection == task.id)
+                isSelected: model.selection == task.id, onOpen: { onSelect(task.id) })
         }
         .onTapGesture { onSelect(task.id) }
         .draggable(TaskDragItem(taskId: task.id))
@@ -227,6 +279,7 @@ private struct NewTaskField: View {
             TextField(L("Task title"), text: $title)
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
+                .editsText()
                 .onSubmit {
                     if model.create(title: title, in: phase.id) != nil { title = "" }
                     fieldFocused = true

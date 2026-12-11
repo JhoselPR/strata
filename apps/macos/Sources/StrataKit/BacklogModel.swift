@@ -208,9 +208,13 @@ public final class BacklogModel {
 
     private var today: Date { calendar.startOfDay(for: now()) }
 
-    /// First day of the next week (the week of `now`, per the calendar's first weekday).
+    /// First day of the next week. Weeks run Monday to Sunday, like the core's `week_bounds`,
+    /// whatever the system calendar's first weekday is.
     private var weekEnd: Date {
-        calendar.dateInterval(of: .weekOfYear, for: now())?.end ?? today.addingTimeInterval(7 * 86_400)
+        var iso = calendar
+        iso.firstWeekday = 2
+        iso.minimumDaysInFirstWeek = 4
+        return iso.dateInterval(of: .weekOfYear, for: now())?.end ?? today.addingTimeInterval(7 * 86_400)
     }
 
     private func string(_ date: Date) -> String { formatter.string(from: date) }

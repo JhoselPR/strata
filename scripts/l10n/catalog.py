@@ -55,6 +55,7 @@ ES = {
 "Dependency resolved: %@":"Dependencia resuelta: %@","Dependency resolved":"Dependencia resuelta","Dependency reopened: %@":"Dependencia reabierta: %@","Dependency reopened":"Dependencia reabierta",
 "New task":"Nueva tarea","Task title":"Título de la tarea","Move blocked":"Movimiento bloqueado","Move anyway":"Mover igualmente",
 "Other tasks depend on this one":"Otras tareas dependen de esta","Archive anyway":"Archivar igualmente","Blocked by %lld":"Bloqueada por %lld",
+"Checklist item":"Elemento de la lista",
 }
 ES.update({
 "All projects":"Todos los proyectos","Archived tasks":"Tareas archivadas","Change phase":"Cambiar fase","Collection and project":"Colección y proyecto",

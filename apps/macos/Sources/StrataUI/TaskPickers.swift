@@ -127,6 +127,7 @@ private struct CreateField: View {
     var body: some View {
         TextField(prompt, text: $text)
             .textFieldStyle(.roundedBorder)
+            .editsText()
             .onSubmit {
                 let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
@@ -269,6 +270,7 @@ struct OptionalDateRow: View {
                 DatePicker("", selection: Binding(get: { date }, set: { onChange(TaskDates.string($0)) }),
                            displayedComponents: .date)
                     .labelsHidden()
+                    .environment(\.locale, AppLanguage.locale)
                 Button { onChange(nil) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
                     .help(L("Remove date"))

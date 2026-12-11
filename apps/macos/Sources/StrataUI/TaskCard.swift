@@ -9,6 +9,7 @@ struct TaskCard: View {
     let labels: [String: LabelRecord]
     let people: [String: PersonRecord]
     let isSelected: Bool
+    let onOpen: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -57,7 +58,8 @@ struct TaskCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: L("Open"), onOpen)
     }
 
     @ViewBuilder private var footer: some View {
@@ -123,6 +125,11 @@ struct TaskCard: View {
         var parts = [task.displayId, task.title, phase.name]
         if task.priority > 0 { parts.append(priorityName) }
         if let due = task.dueDate { parts.append(L("Due date: \(TaskDates.short(due))")) }
+        let names = cardLabels.map(\.name).joined(separator: ", ")
+        if !names.isEmpty { parts.append(L("Labels: \(names)")) }
+        if let assignee = task.assigneeId.flatMap({ people[$0] }) { parts.append(L("Assignee: \(assignee.name)")) }
+        if task.checklistTotal > 0 { parts.append(L("\(Int(task.checklistDone)) of \(Int(task.checklistTotal)) done")) }
+        if task.pendingDependencies > 0 { parts.append(L("Blocked by \(Int(task.pendingDependencies))")) }
         return parts.joined(separator: ", ")
     }
 }
