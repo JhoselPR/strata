@@ -91,10 +91,10 @@ public enum SessionStore {
             guard available.contains(entry.key) else { return }
             result[entry.key] = entry.value.belongs(to: entry.key) ? entry.value : SpaceView.defaults(for: entry.key)
         }
-        // A task that is gone, or whose project is no longer available, is not reopened.
+        // A task that is gone or archived, or whose project is no longer available, is not reopened.
         if let open = session.openTask {
             let record = try? store.task(id: open.id)
-            let scopeAvailable = record.map { $0.scope.map { available.contains(.project(id: $0)) } ?? true } ?? false
+            let scopeAvailable = record.map { !$0.archived && ($0.scope.map { available.contains(.project(id: $0)) } ?? true) } ?? false
             if !scopeAvailable { session.openTask = nil }
         }
         return session

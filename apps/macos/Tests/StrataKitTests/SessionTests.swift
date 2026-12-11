@@ -228,3 +228,17 @@ private func makeTask(_ app: AppModel, scope: String?) throws -> String {
     #expect(app.backlogGrouping == .priority)
     #expect(saver.snapshot.openTask == OpenTaskSession(id: taskId, fullScreen: true))
 }
+
+@MainActor
+@Test func restore_drops_archived_task() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let taskId = try makeTask(app, scope: nil)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(Session(openTask: OpenTaskSession(id: taskId, fullScreen: false)), store: app.store)
+    #expect(SessionStore.restore(store: app.store, spaces: spaces).openTask?.id == taskId)
+    _ = try app.store.archiveTask(id: taskId, force: true)
+    app.reload()
+    #expect(SessionStore.restore(store: app.store, spaces: spaces).openTask == nil)
+}
