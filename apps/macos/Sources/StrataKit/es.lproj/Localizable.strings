@@ -173,6 +173,7 @@
 "On the due date" = "El día de fin";
 "Open" = "Abrir";
 "Open space" = "Abrir espacio";
+"Open tasks" = "Tareas abiertas";
 "Open the macOS color picker" = "Abrir el selector de color de macOS";
 "Other tasks depend on this one" = "Otras tareas dependen de esta";
 "Other tasks depend on this one: %@." = "Otras tareas dependen de esta: %@.";
@@ -214,6 +215,7 @@
 "Search" = "Buscar";
 "Search symbols" = "Buscar símbolo";
 "Search tasks" = "Buscar tareas";
+"See all" = "Ver todas";
 "Show/Hide Sidebar" = "Mostrar/ocultar barra lateral";
 "Space" = "Espacio";
 "Start" = "Inicio";

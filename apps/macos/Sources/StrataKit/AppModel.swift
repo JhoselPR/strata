@@ -27,6 +27,8 @@ public final class AppModel {
     public var alert: AppAlert?
     /// The view last open in each space; spaces never visited are absent.
     public private(set) var lastView: [Space: SpaceView] = [:]
+    /// How the Backlog groups its tasks; remembered across launches by the session.
+    public var backlogGrouping: BacklogGrouping = .collection
     /// Number of reloads done so far (for tests).
     public private(set) var reloadCount = 0
 

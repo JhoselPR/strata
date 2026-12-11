@@ -151,3 +151,37 @@ private func record(description: String = "", links: [LinkRecord] = []) -> Proje
     #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: summary, bundle: en).progressLine == "1 of 4 done")
     #expect(ProjectHeaderModel(project: record(), collectionName: nil, summary: summary, bundle: es).progressLine == "1 de 4 hechas")
 }
+
+private func task(_ id: String, phase: String = "todo", due: String? = nil, priority: UInt8 = 0,
+                  sort: Double = 1, archived: Bool = false) -> TaskRecord {
+    TaskRecord(
+        id: id, scope: "p1", displayId: id, title: id, descriptionMd: "", phaseId: phase, sort: sort,
+        priority: priority, labelIds: [], assigneeId: nil, startDate: nil, dueDate: due, pinned: false,
+        archived: archived, checklistDone: 0, checklistTotal: 0, pendingDependencies: 0
+    )
+}
+
+private let testPhases = [
+    PhaseRecord(id: "todo", name: "To do", color: "#000000", sort: 1, done: false, hidden: false, wipLimit: nil),
+    PhaseRecord(id: "doing", name: "Doing", color: "#000000", sort: 2, done: false, hidden: false, wipLimit: nil),
+    PhaseRecord(id: "done", name: "Done", color: "#000000", sort: 3, done: true, hidden: false, wipLimit: nil),
+]
+
+@Test func open_tasks_follow_next_task_order() {
+    let tasks = [
+        task("urgent-nodue", priority: 4),
+        task("late", due: "2026-12-20"),
+        task("done", phase: "done", due: "2026-01-01"),
+        task("early-low", due: "2026-12-11", priority: 1),
+        task("early-high", due: "2026-12-11", priority: 3),
+        task("archived", due: "2026-01-01", archived: true),
+        task("plain-b", sort: 2),
+        task("plain-a", sort: 1),
+    ]
+    let ids = ProjectHeaderModel.openTasks(tasks, phases: testPhases).map(\.id)
+    #expect(ids == ["early-high", "early-low", "late", "urgent-nodue", "plain-a", "plain-b"])
+
+    let many = (0..<15).map { task("t\($0)", sort: Double($0)) }
+    #expect(ProjectHeaderModel.openTasks(many, phases: testPhases).count == 10)
+    #expect(ProjectHeaderModel.openTasks(many, phases: testPhases, limit: 3).map(\.id) == ["t0", "t1", "t2"])
+}

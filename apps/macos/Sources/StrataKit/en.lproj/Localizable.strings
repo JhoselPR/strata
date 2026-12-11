@@ -173,6 +173,7 @@
 "On the due date" = "On the due date";
 "Open" = "Open";
 "Open space" = "Open space";
+"Open tasks" = "Open tasks";
 "Open the macOS color picker" = "Open the macOS color picker";
 "Other tasks depend on this one" = "Other tasks depend on this one";
 "Other tasks depend on this one: %@." = "Other tasks depend on this one: %@.";
@@ -214,6 +215,7 @@
 "Search" = "Search";
 "Search symbols" = "Search symbols";
 "Search tasks" = "Search tasks";
+"See all" = "See all";
 "Show/Hide Sidebar" = "Show/Hide Sidebar";
 "Space" = "Space";
 "Start" = "Start";

@@ -18,7 +18,11 @@ public struct BacklogGroup: Identifiable, Equatable {
 public final class BacklogModel {
     /// Chosen by the view; remembered per session by the session model.
     public var grouping: BacklogGrouping = .collection {
-        didSet { if grouping != oldValue { rebuild() } }
+        didSet {
+            guard grouping != oldValue else { return }
+            app.backlogGrouping = grouping
+            rebuild()
+        }
     }
     public private(set) var pendingMove: PendingMove?
 
@@ -44,6 +48,7 @@ public final class BacklogModel {
         self.pinnedOnly = pinnedOnly
         self.now = now
         self.calendar = calendar
+        grouping = app.backlogGrouping
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = calendar.timeZone

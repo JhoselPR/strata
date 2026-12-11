@@ -9,21 +9,23 @@ public struct RootView: View {
     @Bindable var spaces: SpacesModel
     let collections: CollectionsModel
     let theme: ThemeEditor
+    let panel: TaskPanelModel
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     public init(
         model: AppModel, sidebar: SidebarModel, spaces: SpacesModel,
-        collections: CollectionsModel, theme: ThemeEditor
+        collections: CollectionsModel, theme: ThemeEditor, panel: TaskPanelModel
     ) {
         self.model = model
         self.sidebar = sidebar
         self.spaces = spaces
         self.collections = collections
         self.theme = theme
+        self.panel = panel
     }
 
     public var body: some View {
-        MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme)
+        MainWindow(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme, panel: panel)
             .background(WindowFrameSaver(name: "StrataMain"))
             .onReceive(timer) { _ in model.refreshIfChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

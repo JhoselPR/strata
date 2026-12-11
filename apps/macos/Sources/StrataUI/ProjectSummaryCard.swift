@@ -9,7 +9,10 @@ struct ProjectSummaryCard: View {
     let project: ProjectRecord
     var onOpen: () -> Void
 
+    @Environment(TaskPanelModel.self) private var panel: TaskPanelModel?
     @State private var header: ProjectHeaderModel?
+    @State private var tasks: [TaskRecord] = []
+    @State private var phasesById: [String: PhaseRecord] = [:]
     private var reloadKey: String { "\(project.id)#\(model.reloadCount)" }
 
     var body: some View {
@@ -55,6 +58,7 @@ struct ProjectSummaryCard: View {
                             .lineLimit(2)
                     }
                 }
+                if !tasks.isEmpty { taskList }
                 Button(L("Open space"), action: onOpen)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
@@ -66,6 +70,66 @@ struct ProjectSummaryCard: View {
         }
         .task(id: reloadKey) {
             header = ProjectHeaderModel.load(app: model, project: project, today: ProjectHeaderModel.today())
+            loadTasks()
+        }
+    }
+
+    /// The open tasks, in "next task" order; a click opens the shared panel without leaving Home.
+    private var taskList: some View {
+        let ids = tasks.map(\.id)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(L("Open tasks")).font(.headline)
+                Spacer(minLength: 0)
+                Button(L("See all"), action: onOpen).buttonStyle(.link)
+            }
+            .padding(.bottom, 4)
+            ForEach(tasks, id: \.id) { task in
+                let isOpen = panel?.openTaskId == task.id
+                Button { panel?.open(task.id, siblings: ids) } label: {
+                    HStack(spacing: 10) {
+                        Text(verbatim: task.displayId)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: task.title).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let phase = phasesById[task.phaseId] {
+                            Text(verbatim: phase.name).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let due = task.dueDate {
+                            Text(verbatim: TaskDates.short(due))
+                                .font(.caption)
+                                .foregroundStyle(TaskDates.isPast(due) ? Color.red : .secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
+                    .background(isOpen ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityText(task))
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
+            }
+        }
+    }
+
+    private func accessibilityText(_ task: TaskRecord) -> String {
+        var parts = ["\(task.displayId) \(task.title)"]
+        if let phase = phasesById[task.phaseId] { parts.append(phase.name) }
+        if let due = task.dueDate { parts.append(L("Due date: \(TaskDates.short(due))")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private func loadTasks() {
+        do {
+            let all = try model.store.listTasks(scope: project.id, everywhere: false, pinnedOnly: false)
+            let phases = try model.store.phases(scope: project.id)
+            phasesById = Dictionary(phases.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            tasks = ProjectHeaderModel.openTasks(all, phases: phases)
+            model.clearLoadFailure(source: "project-tasks")
+        } catch {
+            model.reportLoadFailure(error, source: "project-tasks", title: L("Couldn't load"))
         }
     }
 }

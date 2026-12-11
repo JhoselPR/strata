@@ -140,3 +140,91 @@ private func makeProject(_ app: AppModel) throws -> String {
     #expect(restored.sidebar == .collapsed)
     #expect(restored.views == [.general: .pinned])
 }
+
+@MainActor
+private func makeTask(_ app: AppModel, scope: String?) throws -> String {
+    let phase = try app.store.phases(scope: scope)[0]
+    let id = try app.store.createTask(scope: scope, title: "T", phaseId: phase.id, description: "").id
+    app.reload()
+    return id
+}
+
+@MainActor
+@Test func session_round_trips_open_task() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let projectId = try makeProject(app)
+    let taskId = try makeTask(app, scope: projectId)
+    let spaces = SpacesModel(app: app)
+    let session = Session(
+        space: .general, sidebar: .pinned, views: [:],
+        openTask: OpenTaskSession(id: taskId, fullScreen: true), backlogGrouping: .priority
+    )
+    try SessionStore.save(session, store: app.store)
+    #expect(SessionStore.restore(store: app.store, spaces: spaces) == session)
+}
+
+@MainActor
+@Test func old_session_without_open_task_decodes() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let spaces = SpacesModel(app: app)
+    try app.store.setUiState(key: "session", json: #"{"space":"general","sidebar":"collapsed","views":[]}"#)
+    let restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.sidebar == .collapsed)
+    #expect(restored.openTask == nil)
+    #expect(restored.backlogGrouping == .collection)
+}
+
+@MainActor
+@Test func restore_drops_open_task_of_archived_project() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let projectId = try makeProject(app)
+    let taskId = try makeTask(app, scope: projectId)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(
+        Session(openTask: OpenTaskSession(id: taskId, fullScreen: false), backlogGrouping: .dueDate),
+        store: app.store
+    )
+    #expect(SessionStore.restore(store: app.store, spaces: spaces).openTask?.id == taskId)
+    let other = try StrataStore.openAsAgent(dataDir: dir.path)
+    _ = try other.archiveProject(id: projectId)
+    app.refreshIfChanged()
+    let restored = SessionStore.restore(store: app.store, spaces: spaces)
+    #expect(restored.openTask == nil)
+    #expect(restored.backlogGrouping == .dueDate)
+}
+
+@MainActor
+@Test func restore_drops_missing_task() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(Session(openTask: OpenTaskSession(id: "gone", fullScreen: true)), store: app.store)
+    #expect(SessionStore.restore(store: app.store, spaces: spaces).openTask == nil)
+}
+
+@MainActor
+@Test func saver_restores_open_task_and_grouping() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let app = try AppModel(dataDir: dir)
+    let taskId = try makeTask(app, scope: nil)
+    let spaces = SpacesModel(app: app)
+    try SessionStore.save(
+        Session(openTask: OpenTaskSession(id: taskId, fullScreen: true), backlogGrouping: .priority),
+        store: app.store
+    )
+    let panel = TaskPanelModel(app: app)
+    let saver = SessionSaver(app: app, spaces: spaces, sidebar: SidebarModel(), panel: panel)
+    saver.start()
+    #expect(panel.openTaskId == taskId)
+    #expect(panel.fullScreen)
+    #expect(app.backlogGrouping == .priority)
+    #expect(saver.snapshot.openTask == OpenTaskSession(id: taskId, fullScreen: true))
+}

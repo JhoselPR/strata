@@ -46,6 +46,30 @@ public struct ProjectHeaderModel: Equatable {
         progressLine = L("\(Int(s.done)) of \(Int(s.total)) done", bundle: bundle)
     }
 
+    /// The project's open tasks (not archived, not in a done phase) in the "next task" order of
+    /// the core: those with a due date first, earliest first; then by priority (highest), sort
+    /// and phase order. Cut to `limit`.
+    public static func openTasks(_ tasks: [TaskRecord], phases: [PhaseRecord], limit: Int = 10) -> [TaskRecord] {
+        let byId = Dictionary(phases.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func phaseSort(_ t: TaskRecord) -> Double { byId[t.phaseId]?.sort ?? .infinity }
+        func best(_ a: TaskRecord, _ b: TaskRecord) -> Bool {
+            if a.priority != b.priority { return a.priority > b.priority }
+            if a.sort != b.sort { return a.sort < b.sort }
+            if phaseSort(a) != phaseSort(b) { return phaseSort(a) < phaseSort(b) }
+            return a.id < b.id
+        }
+        let open = tasks.filter { !$0.archived && byId[$0.phaseId]?.done != true }
+        let sorted = open.sorted { a, b in
+            switch (a.dueDate, b.dueDate) {
+            case let (x?, y?): x != y ? x < y : best(a, b)
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): best(a, b)
+            }
+        }
+        return Array(sorted.prefix(max(limit, 0)))
+    }
+
     /// First non-empty line without `#` marks, cut to 140 characters.
     static func shortDescription(of markdown: String) -> String {
         for line in markdown.split(whereSeparator: \.isNewline) {

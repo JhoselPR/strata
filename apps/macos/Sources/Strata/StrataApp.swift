@@ -8,6 +8,7 @@ struct StrataApp: App {
     private let spaces: SpacesModel?
     private let collections: CollectionsModel?
     private let theme: ThemeEditor?
+    private let panel: TaskPanelModel?
     private let openError: String?
     private let settings: SettingsModel?
     private let dataDir: URL
@@ -29,10 +30,12 @@ struct StrataApp: App {
             spaces = spacesModel
             collections = CollectionsModel(app: app)
             theme = ThemeEditor(app: app)
+            let panelModel = TaskPanelModel(app: app)
+            panel = panelModel
             settings = SettingsModel(app: app)
             openError = nil
             // Restored before the first frame so the window never flashes General.
-            let saver = SessionSaver(app: app, spaces: spacesModel, sidebar: sidebarModel)
+            let saver = SessionSaver(app: app, spaces: spacesModel, sidebar: sidebarModel, panel: panelModel)
             saver.start()
             session = saver
         } catch {
@@ -40,6 +43,7 @@ struct StrataApp: App {
             spaces = nil
             collections = nil
             theme = nil
+            panel = nil
             settings = nil
             session = nil
             openError = ErrorText.message(error)
@@ -48,8 +52,8 @@ struct StrataApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let model, let spaces, let collections, let theme {
-                RootView(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme)
+            if let model, let spaces, let collections, let theme, let panel {
+                RootView(model: model, sidebar: sidebar, spaces: spaces, collections: collections, theme: theme, panel: panel)
                     .onAppear {
                         // After the first frame is queued; the first reload ran in AppModel.init.
                         DispatchQueue.main.async { LaunchTiming.reportReadyOnce() }
