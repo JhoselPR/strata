@@ -295,3 +295,25 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     #expect(panel.newTaskTitle == "Keep me")
     #expect(try app.store.listTasks(scope: nil, everywhere: false, pinnedOnly: false).count == tasks.count)
 }
+
+/// The details view adds a half-typed checklist item when it disappears, through the model it was
+/// showing. After a switch that model is no longer the panel's, and the item must still land on its task.
+@MainActor
+@Test func a_left_tasks_detail_still_adds_its_checklist_item_to_that_task() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let ids = tasks.map(\.id)
+    let panel = TaskPanelModel(app: app)
+    panel.open(ids[0], siblings: ids)
+    let left = try #require(panel.detail)
+    panel.open(ids[1], siblings: ids)
+    left.addChecklistItem("Llamar al proveedor")
+    #expect(try app.store.checklist(taskId: ids[0]).map(\.text) == ["Llamar al proveedor"])
+    #expect(try app.store.checklist(taskId: ids[1]).isEmpty)
+    // Closing works the same way: the closed panel's model still writes to its task.
+    let shown = try #require(panel.detail)
+    panel.close()
+    shown.addChecklistItem("Otra")
+    #expect(try app.store.checklist(taskId: ids[1]).map(\.text) == ["Otra"])
+}

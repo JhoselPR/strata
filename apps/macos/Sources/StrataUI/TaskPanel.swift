@@ -480,6 +480,12 @@ struct TaskDetailsContent: View {
         .onDisappear {
             saveTask?.cancel()
             if let field = detail.editingField { detail.commit(field, text: detail.draft) }
+            // A half-typed checklist item is kept too. `detail` is this view's own task's model
+            // (a new one per task), so on a switch it lands on the task being left.
+            if !newItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                detail.addChecklistItem(newItem)
+                newItem = ""
+            }
         }
         .confirmationDialog(
             L("Delete this task permanently?"), isPresented: $confirmDelete, titleVisibility: .visible
