@@ -10,6 +10,8 @@ public final class TaskPanelModel {
     public private(set) var detail: TaskDetailModel?
 
     @ObservationIgnored private let app: AppModel
+    /// Bumped on every `open`; lets the outside-click monitor tell "clicked a card" from "clicked nothing".
+    @ObservationIgnored public private(set) var openCount = 0
     @ObservationIgnored private var siblings: [String] = []
     @ObservationIgnored private var observer: ReloadObserverToken?
 
@@ -25,11 +27,13 @@ public final class TaskPanelModel {
 
     /// Opens a task; `siblings` is the order ↑/↓ moves through (it should contain the task).
     public func open(_ taskId: String, siblings: [String]) {
+        openCount += 1
         self.siblings = siblings
         show(taskId)
     }
 
     public func close() {
+        commitPending()
         detail?.stop()
         detail = nil
         openTaskId = nil
@@ -54,6 +58,7 @@ public final class TaskPanelModel {
 
     private func show(_ taskId: String) {
         guard taskId != openTaskId || detail == nil else { return }
+        commitPending()
         detail?.stop()
         guard (try? app.store.task(id: taskId)) != nil else {
             close()
@@ -61,6 +66,12 @@ public final class TaskPanelModel {
         }
         openTaskId = taskId
         detail = TaskDetailModel(app: app, taskId: taskId)
+    }
+
+    /// Saves the text field being edited, so closing or switching never loses it.
+    private func commitPending() {
+        guard let detail, let field = detail.editingField else { return }
+        detail.commit(field, text: detail.draft)
     }
 
     /// An archived task still exists, so it stays; one deleted for good closes the panel.

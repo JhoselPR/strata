@@ -38,6 +38,8 @@ struct TaskPanelOverlay: View {
     let panel: TaskPanelModel
     let app: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var panelFrame: CGRect = .zero
+    @State private var monitor = OutsideClickMonitor()
 
     static let width: CGFloat = 420
 
@@ -55,6 +57,10 @@ struct TaskPanelOverlay: View {
                         .frame(maxHeight: .infinity)
                         .background(Color(nsColor: .windowBackgroundColor))
                         .shadow(color: .black.opacity(0.25), radius: 14, x: -2, y: 0)
+                        .background(GeometryReader { proxy in
+                            Color.clear.onAppear { panelFrame = proxy.frame(in: .global) }
+                                .onChange(of: proxy.frame(in: .global)) { panelFrame = $1 }
+                        })
                         .transition(Motion.slide(from: .trailing, reduce: reduce))
                 }
             }
@@ -63,6 +69,61 @@ struct TaskPanelOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.openTaskId == nil)
         .animation(Motion.move(Motion.panel, reduce: reduce), value: panel.fullScreen)
+        // A click that starts and ends outside the side panel closes it (never in full screen).
+        .onChange(of: panel.openTaskId != nil && !panel.fullScreen, initial: true) { _, active in
+            if active {
+                monitor.start(panel: panel, frame: { panelFrame })
+            } else {
+                monitor.stop()
+            }
+        }
+        .onDisappear { monitor.stop() }
+    }
+}
+
+/// Closes the side panel on a click outside it. The event is always passed on, so the click
+/// still does its job (navigates, selects, opens another card).
+@MainActor
+private final class OutsideClickMonitor {
+    private var token: Any?
+    private var downPoint: CGPoint?
+    private var downOutside = false
+
+    func start(panel: TaskPanelModel, frame: @escaping () -> CGRect) {
+        guard token == nil else { return }
+        token = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+            // Local monitors run on the main thread.
+            MainActor.assumeIsolated { self?.handle(event, panel: panel, frame: frame()) }
+            return event
+        }
+    }
+
+    func stop() {
+        if let token { NSEvent.removeMonitor(token) }
+        token = nil
+        downPoint = nil
+    }
+
+    private func handle(_ event: NSEvent, panel: TaskPanelModel, frame: CGRect) {
+        guard let window = event.window, window === NSApp.mainWindow, window.attachedSheet == nil,
+              let content = window.contentView else { return }
+        // SwiftUI's global space is top-left origin; window coordinates are bottom-left.
+        let p = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+        switch event.type {
+        case .leftMouseDown:
+            downPoint = p
+            downOutside = !frame.contains(p)
+        case .leftMouseUp:
+            guard let start = downPoint else { return }
+            downPoint = nil
+            guard downOutside, !frame.contains(p), hypot(p.x - start.x, p.y - start.y) < 4 else { return }
+            let opens = panel.openCount
+            // A click on a card opens it during this event; only if nothing opened do we close.
+            DispatchQueue.main.async {
+                if panel.openCount == opens, !panel.fullScreen { panel.close() }
+            }
+        default: break
+        }
     }
 }
 

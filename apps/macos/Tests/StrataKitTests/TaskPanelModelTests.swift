@@ -106,3 +106,31 @@ private func setup(_ dir: URL, count: Int = 3) throws -> (AppModel, [TaskRecord]
     #expect(ChecklistOrder.target(index: 1, count: 3, delta: -1) == 0)
     #expect(ChecklistOrder.target(index: 1, count: 3, delta: 1) == 2)
 }
+
+@MainActor
+@Test func close_commits_field_being_edited() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let panel = TaskPanelModel(app: app)
+    panel.open(tasks[0].id, siblings: tasks.map(\.id))
+    panel.detail?.beginEditing(.title)
+    panel.detail?.draft = "Nuevo"
+    panel.close()
+    #expect(try app.store.task(id: tasks[0].id).title == "Nuevo")
+}
+
+@MainActor
+@Test func opening_another_task_commits_field_being_edited() throws {
+    let dir = tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (app, tasks) = try setup(dir)
+    let panel = TaskPanelModel(app: app)
+    let ids = tasks.map(\.id)
+    panel.open(ids[0], siblings: ids)
+    panel.detail?.beginEditing(.title)
+    panel.detail?.draft = "Nuevo"
+    panel.open(ids[1], siblings: ids)
+    #expect(try app.store.task(id: ids[0]).title == "Nuevo")
+    #expect(panel.openCount == 2)
+}
