@@ -268,10 +268,8 @@ struct TaskPanelView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            if fullScreen {
-                Text(verbatim: detail.task?.displayId ?? "")
-                    .font(.callout.monospaced()).foregroundStyle(.secondary)
-            } else {
+            // In full screen the id shows only above the title, as in the panel.
+            if !fullScreen {
                 Picker("", selection: $tab) {
                     Text(L("Details")).tag(PanelTab.details)
                     Text(L("History")).tag(PanelTab.history)
