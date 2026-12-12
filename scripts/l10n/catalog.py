@@ -8,7 +8,7 @@ from core_es import ERR_ES, UNDO_ES
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 SRC = ROOT + "/apps/macos/Sources/"
 ES = {
-"Board":"Tablero","Calendar":"Calendario","Context":"Contexto","Notes":"Notas","Backlog":"Backlog","Pinned":"Fijadas","Archived":"Archivados",
+"Board":"Tablero","Calendar":"Calendario","Context":"Contexto","Notes":"Notas","Backlog":"Backlog","Pinned":"Fijadas","Pinned task":"Fijada","Archived":"Archivados",
 "1 open":"1 abierta","%lld open":"%lld abiertas","1 due":"1 vence","%lld due":"%lld vencen","%@ · %@ this week":"%@ · %@ esta semana",
 "Couldn't load the summary":"No se pudo cargar el resumen","Couldn't load":"No se pudo cargar","Couldn't complete that":"No se pudo completar",
 "Couldn't read the session":"No se pudo leer la sesión","Couldn't save the session":"No se pudo guardar la sesión","Couldn't load settings":"No se pudieron cargar los ajustes",

@@ -339,7 +339,7 @@ private struct MonthGrid: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text(verbatim: month.formatted(.dateTime.month(.wide).year().locale(AppLanguage.locale)).capitalized)
+                Text(verbatim: MonthTitle.string(for: month, locale: AppLanguage.locale))
                     .font(.headline)
                 Spacer()
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }

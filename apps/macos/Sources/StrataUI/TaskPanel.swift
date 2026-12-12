@@ -554,7 +554,7 @@ struct TaskDetailsContent: View {
                     .focused(focus, equals: .title)
                     .onSubmit { focus.wrappedValue = .container }
                     .disabled(detail.isReadOnly)
-                Toggle(L("Pinned"), isOn: Binding(get: { detail.task?.pinned ?? false }, set: { detail.setPinned($0) }))
+                Toggle(L("Pinned task"), isOn: Binding(get: { detail.task?.pinned ?? false }, set: { detail.setPinned($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .font(.callout)
